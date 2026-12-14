@@ -102,7 +102,7 @@ export async function renderEditor(page, [planId]) {
 
   setTitle('Plan bearbeiten');
   const updateContext = () => {
-    let details = `Plan „${plan.name}“ (ID ${plan.id}, ${plural(plan.items.length, 'Übung', 'Übungen')})`;
+    let details = `Plan „${plan.name}“ (${plural(plan.items.length, 'Übung', 'Übungen')})`;
     if (lastItemName) details += `, zuletzt bearbeitet: Übung „${lastItemName}“`;
     setContext('Trainingsplan bearbeiten', details);
   };
@@ -133,15 +133,16 @@ export async function renderEditor(page, [planId]) {
         enterkeyhint="done" value="${esc(plan.name)}">
     </div>`));
   page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
-  const listEl = html('<ul class="plan-items" id="plan-items"></ul>');
+  const listEl = html('<ul class="plan-items no-reorder" id="plan-items"></ul>');
   page.appendChild(listEl);
   page.appendChild(html(`
     <div class="stack mt">
       <button type="button" class="btn secondary block" data-action="add-item">${icons.plus}<span>Übung hinzufügen</span></button>
+      <button type="button" class="btn secondary block" data-action="toggle-reorder" aria-pressed="false">${icons.grip}<span>Reihenfolge ändern</span></button>
     </div>`));
   page.appendChild(html(`
     <div class="stack mt-lg">
-      <p class="muted small" style="margin:0;text-align:center">Änderungen werden automatisch gespeichert. Reihenfolge über den Griff links ändern.</p>
+      <p class="muted small" style="margin:0;text-align:center">Änderungen werden automatisch gespeichert.</p>
       <button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>
     </div>`));
 
@@ -321,6 +322,16 @@ export async function renderEditor(page, [planId]) {
       plan.items = order.map(id => byId.get(id)).filter(Boolean);
       scheduleSave(0);
     },
+  });
+
+  // ---------- Verschiebemodus ----------
+  // Griffe nur im Verschiebemodus; dann sind die Sätze eingeklappt.
+  const reorderBtn = page.querySelector('[data-action="toggle-reorder"]');
+  reorderBtn.addEventListener('click', () => {
+    const on = listEl.classList.toggle('no-reorder') === false;
+    listEl.classList.toggle('reorder', on);
+    reorderBtn.setAttribute('aria-pressed', String(on));
+    reorderBtn.querySelector('span').textContent = on ? 'Fertig' : 'Reihenfolge ändern';
   });
 
   // ---------- Übung hinzufügen ----------

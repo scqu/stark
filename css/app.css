@@ -4,7 +4,6 @@
 :root {
   --accent: #7c3aed;
   --accent-strong: #6425d0;
-  --logo: #dc2626;
   --accent-soft: #f1eafe;
   --on-accent: #ffffff;
   --bg: #ffffff;
@@ -146,7 +145,7 @@ svg { display: block; }
 
 .tabbar {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   background: #ffffff;
   border-top: 1px solid var(--hairline);
@@ -220,6 +219,7 @@ svg { display: block; }
 .list > li:last-child > .list-item,
 .list > .list-item:last-child { border-bottom: 0; }
 a.list-item:active, button.list-item:active { background: var(--surface-2); }
+.list-item.last-workout { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 
 .list-item .grow { flex: 1; min-width: 0; }
 .list-item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -265,6 +265,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .btn.danger-outline { background: transparent; color: var(--danger); border-color: var(--border); }
 .btn.block { width: 100%; }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+[data-action="toggle-reorder"] svg { fill: currentColor; stroke: none; }
 
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .btn-row > .btn { flex: 1; }
@@ -330,12 +331,12 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   font-size: 64px;
   font-weight: 800;
   letter-spacing: -0.04em;
-  color: var(--logo);
+  color: var(--accent);
 }
 .hero-dumbbell {
   width: 120px;
   height: auto;
-  fill: var(--logo);
+  fill: var(--accent);
 }
 
 /* ---------- Übungen ---------- */
@@ -462,6 +463,9 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 
 /* Sortieren per Drag & Drop */
 .plan-items.sorting .plan-item-body { display: none; }
+.plan-items.no-reorder .drag-handle { display: none; }
+.plan-items.no-reorder .plan-item-head { padding-left: 12px; }
+.plan-items.reorder .plan-item-body { display: none; }
 .plan-items.sorting { -webkit-user-select: none; user-select: none; }
 .plan-item.dragging {
   position: fixed;

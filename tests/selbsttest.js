@@ -99,9 +99,11 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE);
     await page.waitForSelector('.wordmark');
     check('Startseite zeigt Schriftzug „Stark“', (await page.textContent('.wordmark')) === 'Stark');
-    check('Logo (Schriftzug und Hantel) ist rot', await page.evaluate(() =>
-      getComputedStyle(document.querySelector('.wordmark')).color === 'rgb(220, 38, 38)' &&
-      getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(220, 38, 38)'));
+    check('Logo (Schriftzug und Hantel) in Akzentfarbe Lila', await page.evaluate(() =>
+      getComputedStyle(document.querySelector('.wordmark')).color === 'rgb(124, 58, 237)' &&
+      getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(124, 58, 237)'));
+    check('Tab-Leiste ohne Übungen-Tab (Übungen über den Umschalter)', await page.evaluate(() =>
+      document.querySelectorAll('.tabbar .tab').length === 4 && !document.querySelector('.tabbar [data-tab=uebungen]')));
     check('Keine Animationen oder Übergänge im CSS', await page.evaluate(() =>
       [...document.styleSheets].every(sh => [...sh.cssRules].every(r =>
         !(r instanceof CSSKeyframesRule) && !/(^|[^-])(animation|transition)\s*:/.test(r.cssText)))));
@@ -137,8 +139,13 @@ async function touchDrag(page, client, fromSel, toY) {
     await first.locator('.set-row').nth(0).locator('[data-field=reps]').fill('8');
     await page.waitForTimeout(700);
 
-    // Drag & Drop per Maus: zweiten Eintrag nach oben (vorher sanftes Scrollen abwarten)
-    await page.waitForTimeout(800);
+    // Verschiebemodus: Griffe nur nach Tippen auf den Knopf unten
+    const gripsHidden = await page.$$eval('#plan-items .drag-handle', els => els.every(el => getComputedStyle(el).display === 'none'));
+    await page.click('[data-action=toggle-reorder]');
+    const gripsShown = await page.$$eval('#plan-items .drag-handle', els => els.every(el => getComputedStyle(el).display !== 'none'));
+    check('Verschieben nur im Verschiebemodus (Knopf unten)', gripsHidden && gripsShown && (await page.textContent('[data-action=toggle-reorder]')).includes('Fertig'));
+
+    // Drag & Drop per Maus: zweiten Eintrag nach oben
     const handles = page.locator('#plan-items .drag-handle');
     await handles.nth(1).scrollIntoViewIfNeeded();
     const hb = await handles.nth(1).boundingBox();
@@ -183,7 +190,7 @@ async function touchDrag(page, client, fromSel, toY) {
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     check('„Prompt kopieren“ enthält offene Vorschläge + Anweisungen',
       prompt.includes(sugg.id) && prompt.includes('Pausentimer') && prompt.includes('suggestions-done.json') && prompt.includes('App-Version'));
-    check('Prompt enthält keine Namen von Plänen oder Übungen', !prompt.includes('Push A') && !prompt.includes('Bankdrücken') && !prompt.includes('Kniebeuge'));
+    check('Prompt enthält keine Namen oder IDs von Plänen oder Übungen', !prompt.includes('Push A') && !prompt.includes('Bankdrücken') && !prompt.includes('Kniebeuge') && !prompt.includes(plan.id) && prompt.includes('#/plaene/…'));
 
     // ---------- Löschwarnung ----------
     const kb = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Kniebeuge'));
@@ -317,6 +324,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('#workout-entries');
     check('Play-Button startet Training aus dem Plan', page.url().endsWith('#/training') && (await page.$$('#workout-entries > .plan-item')).length === 2);
     const e1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');
+    check('Training startet eingeklappt bis auf die erste Übung', await page.$$eval('#workout-entries > .plan-item', els => !els[0].classList.contains('collapsed') && els.slice(1).every(el => el.classList.contains('collapsed'))));
     check('Sollwerte sind im Training vorausgefüllt', (await e1.nth(0).locator('[data-field=weight]').inputValue()) === '62,5' && (await e1.nth(0).locator('[data-field=reps]').inputValue()) === '8');
     await e1.nth(0).locator('[data-action=toggle-done]').click();
     await e1.nth(1).locator('[data-field=weight]').fill('65');
@@ -326,13 +334,20 @@ async function touchDrag(page, client, fromSel, toY) {
     const pct = (await page.textContent('[data-progress-pct]')).trim();
     check('Fortschrittsleiste zeigt erledigte Sätze', pct === '29 %' && (await page.textContent('[data-progress]')).includes('2 von 7'), pct);
     await page.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
-    check('Übung im Training einklappbar', await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed') && getComputedStyle(el.querySelector('.plan-item-body')).display === 'none'));
+    const expanded = await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => !el.classList.contains('collapsed'));
+    await page.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
+    check('Übung im Training auf- und einklappbar', expanded && await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed') && getComputedStyle(el.querySelector('.plan-item-body')).display === 'none'));
     await page.click('[data-action=add-entry]');
     await page.click('.sheet [data-action=create-exercise]');
     await page.fill('#prompt-input', 'Seitheben');
     await page.click('.dialog button[type=submit]');
     await page.waitForSelector('#workout-entries > .plan-item:nth-child(3)');
     check('Übung im Training hinzufügen', (await page.textContent('#workout-entries')).includes('Seitheben'));
+    // Erste Übung einklappen, dann Seitheben komplett abhaken: Seitheben klappt zu, nächste offene Übung auf
+    await page.locator('#workout-entries > .plan-item').nth(0).locator('[data-action=toggle-collapse]').click();
+    await page.locator('#workout-entries > .plan-item').nth(2).locator('[data-action=toggle-done]').first().click();
+    check('Fertige Übung klappt zu, nächste offene klappt auf', await page.$$eval('#workout-entries > .plan-item', els =>
+      els[2].classList.contains('collapsed') && !els[0].classList.contains('collapsed') && els[1].classList.contains('collapsed')));
     await page.waitForTimeout(500);
     check('Stoppuhr läuft', /^\d+:\d\d$/.test((await page.textContent('[data-timer]')).trim()));
 
@@ -390,6 +405,15 @@ async function touchDrag(page, client, fromSel, toY) {
     const hist = await page.textContent('#history-list');
     check('Verlauf-Liste zeigt Plan, Übungen und Werte', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('65 kg × 10') && hist.includes('Seitheben'));
     check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
+    const bd = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
+    await page.goto(BASE + '#/uebungen/' + bd.id);
+    await page.waitForSelector('[data-action=last-workout]');
+    check('Übung verlinkt das letzte Training im Verlauf', (await page.getAttribute('[data-action=last-workout]', 'href')) === '#/verlauf/' + wo.id && (await page.textContent('[data-action=last-workout]')).includes('Push A'));
+    check('Tab „Pläne“ ist bei Übungen aktiv', (await page.getAttribute('.tab[data-tab=plaene]', 'aria-current')) === 'page');
+    await page.click('[data-action=last-workout]');
+    await page.waitForSelector('.history-entry');
+    await page.goto(BASE + '#/verlauf');
+    await page.waitForSelector('#history-list');
     await page.click('#history-list .history-card');
     await page.waitForSelector('[data-action=delete-workout]');
     await page.click('[data-action=delete-workout]');

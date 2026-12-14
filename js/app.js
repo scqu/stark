@@ -17,9 +17,9 @@ import { getActiveWorkout, elapsed, formatDuration } from './workout.js';
 // Jede Route: Muster, Tab, Titel, Zurück-Ziel, render(view, params, app)
 const routes = [
   { re: /^#\/start$/, tab: 'start', view: startView.renderStart },
-  { re: /^#\/uebungen$/, tab: 'uebungen', view: exercisesView.renderList },
-  { re: /^#\/uebungen\/neu$/, tab: 'uebungen', back: '#/uebungen', view: exercisesView.renderEdit },
-  { re: /^#\/uebungen\/([\w-]+)$/, tab: 'uebungen', back: '#/uebungen', view: exercisesView.renderEdit },
+  { re: /^#\/uebungen$/, tab: 'plaene', view: exercisesView.renderList },
+  { re: /^#\/uebungen\/neu$/, tab: 'plaene', back: '#/uebungen', view: exercisesView.renderEdit },
+  { re: /^#\/uebungen\/([\w-]+)$/, tab: 'plaene', back: '#/uebungen', view: exercisesView.renderEdit },
   { re: /^#\/plaene$/, tab: 'plaene', view: plansView.renderList },
   { re: /^#\/plaene\/([\w-]+)$/, tab: 'plaene', back: '#/plaene', view: plansView.renderEditor },
   { re: /^#\/training$/, tab: 'plaene', back: '#/plaene', view: workoutView.renderWorkout },

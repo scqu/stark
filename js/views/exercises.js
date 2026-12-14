@@ -3,6 +3,7 @@
 import { setContext, setTitle, setSwitchTitle, navigate } from '../core.js';
 import { get, listExercises, listPlans, saveExercise, plansUsingExercise, deleteExerciseCascade } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, plural } from '../ui.js';
+import { listFinishedWorkouts } from '../workout.js';
 
 export async function renderList(page) {
   setSwitchTitle('uebungen', 'Übungen');
@@ -71,7 +72,7 @@ export async function renderEdit(page, [id]) {
     }
   }
   setTitle(isNew ? 'Neue Übung' : 'Übung bearbeiten');
-  setContext(isNew ? 'Neue Übung' : 'Übung bearbeiten', isNew ? '' : `Übung „${ex.name}“ (ID ${ex.id})`);
+  setContext(isNew ? 'Neue Übung' : 'Übung bearbeiten', isNew ? '' : `Übung „${ex.name}“`);
 
   const form = html(`
     <form class="exercise-form" autocomplete="off" novalidate>
@@ -91,6 +92,25 @@ export async function renderEdit(page, [id]) {
       </div>
     </form>`);
   page.appendChild(form);
+
+  // Verknüpfung zum letzten Training im Verlauf, in dem die Übung vorkam
+  if (!isNew) {
+    const last = (await listFinishedWorkouts()).find(w => w.entries.some(en => en.exerciseId === ex.id));
+    if (last) {
+      const date = new Date(last.startedAt).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+      form.querySelector('.form-actions').before(html(`
+        <div class="field">
+          <span class="label">Zuletzt trainiert</span>
+          <a class="list-item last-workout" href="#/verlauf/${esc(last.id)}" data-action="last-workout">
+            <div class="grow">
+              <div class="title">${esc(last.planName || 'Training')}</div>
+              <div class="sub">${esc(date)}</div>
+            </div>
+            ${icons.chevron}
+          </a>
+        </div>`));
+    }
+  }
 
   const nameInput = form.querySelector('#ex-name');
   if (isNew) setTimeout(() => nameInput.focus(), 50);
