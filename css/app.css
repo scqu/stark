@@ -446,8 +446,10 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .set-head span:not(:first-child) { text-align: center; }
 .set-head { font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .03em; padding-top: 4px; }
-.plan-item.all-done { background: #f2f2f4; }
-.entry-notes { margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: 14px; white-space: pre-line; }
+.plan-item.all-done { background: #e6e6ea; }
+.plan-item.all-done > .plan-item-head, .plan-item.all-done > .plan-item-body { opacity: .45; }
+.entry-notes { margin: 0 12px 10px; }
+.notes-input { display: block; width: 100%; min-height: 72px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
 .body-range { padding: 4px 0 2px; }
 .range-line { display: block; font-size: 13px; font-weight: 650; color: var(--accent); }
 .set-hint { grid-column: 1 / -1; margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: right; }
@@ -473,7 +475,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .plan-items.sorting .plan-item-body { display: none; }
 .plan-items.no-reorder .drag-handle { display: none; }
 .plan-items.no-reorder .plan-item-head { padding-left: 12px; }
-.plan-items.reorder .plan-item-body { display: none; }
+.plan-items.reorder .plan-item-body, .plan-items.reorder .entry-notes { display: none; }
 .plan-items.sorting { -webkit-user-select: none; user-select: none; }
 .plan-item.dragging {
   position: fixed;

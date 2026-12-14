@@ -4,6 +4,7 @@ import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebu
 import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
+import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { startWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
 const WEIGHT_STEP = 0.5;
@@ -196,8 +197,10 @@ export async function renderEditor(page, [planId]) {
             <div class="title">${esc(name)}</div>
             <div class="sub" data-summary>${esc(itemSummary(item))}</div>
           </div>
+          ${ex ? notesButtonHtml(name) : ''}
           <button type="button" class="icon-btn danger" data-action="remove-item" aria-label="${esc(name)} aus dem Plan entfernen">${icons.trash}</button>
         </div>
+        ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
           <div class="sets-count">
             <span class="label">Sätze</span>
@@ -268,6 +271,7 @@ export async function renderEditor(page, [planId]) {
     noteItem(item);
     const action = btn.dataset.action;
 
+    if (action === 'toggle-notes') { toggleNotes(li, btn); return; }
     if (action === 'remove-item') {
       const ex = exById.get(item.exerciseId);
       const ok = await confirmDialog({
@@ -454,8 +458,11 @@ export async function renderEditor(page, [planId]) {
     navigate('#/plaene', { replace: true });
   });
 
+  const unbindNotes = bindNotesEditing(listEl, exById);
+
   return async () => {
     unsortable();
+    await unbindNotes();
     await saveNow();
     unregister();
   };
