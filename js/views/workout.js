@@ -93,7 +93,11 @@ export async function renderWorkout(page) {
       </div>
       <div class="rest-bar" data-rest hidden role="timer" aria-live="polite">
         <span class="rest-text" data-rest-text></span>
-        <button type="button" class="btn ghost rest-skip" data-action="skip-rest">Überspringen</button>
+        <div class="rest-actions">
+          <button type="button" class="btn ghost rest-adjust" data-action="rest-minus" aria-label="Pause um 15 Sekunden verkürzen">−15</button>
+          <button type="button" class="btn ghost rest-adjust" data-action="rest-plus" aria-label="Pause um 15 Sekunden verlängern">+15</button>
+          <button type="button" class="btn ghost rest-skip" data-action="skip-rest">Überspringen</button>
+        </div>
       </div>
     </div>`);
   page.appendChild(head);
@@ -173,6 +177,19 @@ export async function renderWorkout(page) {
     updateRest();
   }
   head.querySelector('[data-action="skip-rest"]').addEventListener('click', () => { stopRest(); scheduleSave(0); });
+  // ±15 s: verschiebt die gespeicherte Endzeit (auch nach Ablauf: +15 startet eine kurze Pause neu)
+  const adjustRest = (sec) => {
+    const left = restRemaining(workout);
+    if (left === null) return;
+    const end = (left > 0 ? Date.parse(workout.restEndsAt) : Date.now()) + sec * 1000;
+    if (end <= Date.now()) { stopRest(); scheduleSave(0); return; }
+    workout.restEndsAt = new Date(end).toISOString();
+    alerted = false;
+    updateRest();
+    scheduleSave(0);
+  };
+  head.querySelector('[data-action="rest-minus"]').addEventListener('click', () => adjustRest(-15));
+  head.querySelector('[data-action="rest-plus"]').addEventListener('click', () => { unlockAudio(); adjustRest(15); });
   updateRest();
 
   const stopTick = onSecond(() => {
@@ -325,6 +342,7 @@ export async function renderWorkout(page) {
 
     if (action === 'toggle-notes') { toggleNotes(li, btn); return; }
     if (action === 'toggle-collapse') {
+      if (listEl.classList.contains('reorder')) return; // im Verschiebemodus kein Auf-/Zuklappen
       entry.collapsed = !entry.collapsed;
       li.classList.toggle('collapsed', entry.collapsed);
       btn.setAttribute('aria-expanded', String(!entry.collapsed));

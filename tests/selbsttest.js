@@ -193,6 +193,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await firstItem.locator('[data-action=toggle-notes]').click();
     const pNotes = firstItem.locator('[data-notes-input]');
     const pNotesShown = await pNotes.isVisible() && (await pNotes.inputValue()) === 'Schulterblätter zusammen';
+    await pNotes.fill('Zeile 1\nZeile 2\nZeile 3\nZeile 4\nZeile 5\nZeile 6\nZeile 7');
+    check('Notizfeld wächst mit dem Text (alles sichtbar)', await pNotes.evaluate(el => el.scrollHeight <= el.clientHeight + 2 && el.clientHeight > 120));
     await pNotes.fill('Schulterblätter zusammen, Brust raus');
     await page.waitForTimeout(900);
     const exAfterPlan = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
@@ -402,6 +404,16 @@ async function touchDrag(page, client, fromSel, toY) {
     const restTxt = (await page.textContent('[data-rest-text]')).trim();
     const restEnd = await idb(page, async (all) => (await all('workouts')).find(x => x.status === 'active').restEndsAt);
     check('Pausentimer startet nach abgehaktem Satz (feste Endzeit gespeichert)', await page.isVisible('[data-rest]') && /^Pause 0:1\d$/.test(restTxt) && restEnd && Date.parse(restEnd) > Date.now(), restTxt);
+    await page.click('[data-action=rest-plus]');
+    const restPlus = (await page.textContent('[data-rest-text]')).trim();
+    await page.click('[data-action=rest-minus]');
+    const restMinus = (await page.textContent('[data-rest-text]')).trim();
+    check('Pausentimer: +15 / −15 Sekunden', /^Pause 0:(2\d|30)$/.test(restPlus) && /^Pause 0:1\d$/.test(restMinus), `${restPlus} / ${restMinus}`);
+    await page.goto(BASE + '#/verlauf');
+    await page.waitForSelector('.notice.info');
+    check('Verlauf: „läuft seit … Uhr“', /läuft seit \d\d:\d\d Uhr/.test(await page.textContent('.notice.info')));
+    await page.goto(BASE + '#/training');
+    await page.waitForSelector('#workout-entries');
     check('Löschen-Knopf verschwindet nach dem ersten erledigten Satz', trashBefore && !(await firstEntry.locator('[data-action=remove-entry]').isVisible()));
     await firstEntry.locator('[data-action=toggle-notes]').click();
     const wNotes = firstEntry.locator('[data-notes-input]');
@@ -418,6 +430,9 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Training zeigt den Wiederholungsbereich', (await page.locator('#workout-entries > .plan-item').first().locator('[data-range-line]').textContent()).includes('9–12'));
     const wGrips = await page.$$eval('#workout-entries .drag-handle', els => els.every(el => getComputedStyle(el).display === 'none'));
     await page.click('#workout-entries ~ .stack [data-action=toggle-reorder]');
+    const colBefore = await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed'));
+    await page.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
+    check('Verschiebemodus: kein Auf-/Zuklappen', colBefore === await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed')));
     const wGripsOn = await page.$$eval('#workout-entries .drag-handle', els => els.every(el => getComputedStyle(el).display !== 'none'));
     await page.click('#workout-entries ~ .stack [data-action=toggle-reorder]');
     check('Training: Verschieben nur im Verschiebemodus', wGrips && wGripsOn);
@@ -539,6 +554,9 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/plaene');
     await page.waitForSelector('#plan-list');
     check('Debug aus: kein „Neuer Plan“', !(await page.$('[data-action=new-plan]')));
+    await page.click('#plan-list .list-item');
+    await page.waitForSelector('#plan-items');
+    check('Debug aus: Übungen im Plan und Plan nicht löschbar', !(await page.$('[data-action=remove-item]')) && !(await page.$('[data-action=delete-plan]')));
     await page.evaluate(() => sessionStorage.setItem('stark.debug', '1'));
 
     // ---------- Kopfleiste ----------

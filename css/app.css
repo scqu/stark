@@ -449,7 +449,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .plan-item.all-done { background: #e6e6ea; }
 .plan-item.all-done > .plan-item-head, .plan-item.all-done > .plan-item-body { opacity: .45; }
 .entry-notes { margin: 0 12px 10px; }
-.notes-input { display: block; width: 100%; min-height: 72px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
+.notes-input { display: block; width: 100%; min-height: 72px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font: inherit; font-size: 16px; resize: none; overflow: hidden; }
 .body-range { padding: 4px 0 2px; }
 .range-line { display: block; font-size: 13px; font-weight: 650; color: var(--accent); }
 .set-hint { grid-column: 1 / -1; margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: right; }
@@ -713,9 +713,14 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   margin-top: 8px; padding: 6px 6px 6px 14px;
   border-radius: var(--radius); background: var(--accent-soft); color: var(--accent);
 }
-.rest-text { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rest-bar { flex-wrap: wrap; }
+.rest-text { min-width: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rest-bar.rest-over { background: var(--accent); color: var(--on-accent); }
 .rest-bar.rest-over .rest-skip { color: var(--on-accent); }
 .rest-skip { min-height: 36px; }
+.rest-actions { display: flex; align-items: center; gap: 4px; }
+.rest-adjust { min-width: 52px; min-height: 36px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.rest-bar.rest-over .rest-adjust { color: var(--on-accent); }
+.plan-items.reorder .collapse-btn .chev { visibility: hidden; }
 .rest-value { min-width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
 .workout-banner.resting .banner-time { background: var(--on-accent); color: var(--accent); padding: 2px 8px; border-radius: 8px; }

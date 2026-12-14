@@ -113,6 +113,7 @@ export async function renderEditor(page, [planId]) {
     return;
   }
   const exById = new Map(exercises.map(e => [e.id, e]));
+  const debug = isDebug(); // Löschen (Übung aus Plan, ganzer Plan) nur im Debug-Modus
   let lastItemName = '';
 
   setTitle('Plan bearbeiten');
@@ -158,7 +159,7 @@ export async function renderEditor(page, [planId]) {
   page.appendChild(html(`
     <div class="stack mt-lg">
       <p class="muted small" style="margin:0;text-align:center">Änderungen werden automatisch gespeichert.</p>
-      <button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>
+      ${isDebug() ? `<button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>` : ''}
     </div>`));
 
   const nameInput = page.querySelector('#plan-name');
@@ -198,7 +199,7 @@ export async function renderEditor(page, [planId]) {
             <div class="sub" data-summary>${esc(itemSummary(item))}</div>
           </div>
           ${ex ? notesButtonHtml(name) : ''}
-          <button type="button" class="icon-btn danger" data-action="remove-item" aria-label="${esc(name)} aus dem Plan entfernen">${icons.trash}</button>
+          ${debug ? `<button type="button" class="icon-btn danger" data-action="remove-item" aria-label="${esc(name)} aus dem Plan entfernen">${icons.trash}</button>` : ''}
         </div>
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
@@ -443,7 +444,7 @@ export async function renderEditor(page, [planId]) {
   }
 
   // ---------- Plan löschen ----------
-  page.querySelector('[data-action="delete-plan"]').addEventListener('click', async () => {
+  page.querySelector('[data-action="delete-plan"]')?.addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: 'Plan löschen?',
       message: `„${plan.name}“ wird endgültig gelöscht. Die Übungen bleiben erhalten.`,

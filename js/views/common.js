@@ -39,6 +39,14 @@ export function toggleNotes(li, btn) {
   if (!box) return;
   box.hidden = !box.hidden;
   btn.setAttribute('aria-expanded', String(!box.hidden));
+  if (!box.hidden) fitTextarea(box.querySelector('[data-notes-input]'));
+}
+
+/** Höhe an den Text anpassen, damit immer alles sichtbar ist. */
+function fitTextarea(ta) {
+  if (!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 2 + 'px';
 }
 
 /**
@@ -64,6 +72,7 @@ export function bindNotesEditing(root, exById) {
     if (!ta) return;
     const id = ta.dataset.exerciseId;
     pending.set(id, ta.value);
+    fitTextarea(ta);
     // Gleiche Übung mehrfach in der Liste: andere Felder mitziehen
     root.querySelectorAll('[data-notes-input]').forEach(o => { if (o !== ta && o.dataset.exerciseId === id) o.value = ta.value; });
     clearTimeout(timer);
