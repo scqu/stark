@@ -21,7 +21,7 @@ export async function renderHistory(page) {
     page.appendChild(html(`
       <a class="notice info" href="#/training">
         ${icons.play}
-        <span><strong>Training läuft</strong>„${esc(active.planName)}“ seit ${formatDuration(elapsed(active))}. Es erscheint hier, sobald du es beendest.</span>
+        <span><strong>Training läuft</strong>„${esc(active.planName)}“ läuft seit ${esc(formatTime(active.startedAt))} Uhr. Es erscheint hier, sobald du es beendest.</span>
       </a>`));
   }
 

@@ -120,7 +120,6 @@ export async function renderSettings(page) {
           <button type="button" class="step-btn" data-action="rest-plus" aria-label="Pause um 15 Sekunden verlängern">+</button>
         </div>
       </div>
-      <p class="muted small" style="margin:10px 0 0">Startet beim Abhaken eines Satzes und läuft auch weiter, wenn die App geschlossen ist. Ganz nach links stellen schaltet ihn aus.</p>
     </div>`);
   page.appendChild(restCard);
   restCard.addEventListener('click', async (e) => {
