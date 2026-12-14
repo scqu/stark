@@ -1,11 +1,12 @@
 // Aktives Training: Sätze abhaken, Werte anpassen, Übungen/Sätze ändern, Stoppuhr, Beenden.
 
-import { setContext, setTitle, navigate, registerFlusher, onSecond, isDebug } from '../core.js';
-import { listExercises, saveExercise, get } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
+import { setContext, setTitle, navigate, registerFlusher, onSecond, isDebug, rerender, flushAll } from '../core.js';
+import { listExercises, saveExercise, get, getAll } from '../db.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
-import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining } from '../workout.js';
+import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
+import { refreshRecords } from '../records.js';
 
 const WEIGHT_STEP = 0.5;
 
@@ -39,6 +40,16 @@ export async function renderWorkout(page) {
     return;
   }
   const exById = new Map(exercises.map(e => [e.id, e]));
+
+  // Werte vom letzten Training je Übung (für „Letztes Mal“ unter jedem Satz)
+  const lastSets = new Map();
+  for (const w of await listFinishedWorkouts()) { // neueste zuerst
+    for (const e of w.entries) if (!lastSets.has(e.exerciseId)) lastSets.set(e.exerciseId, e.sets);
+  }
+  const lastHtml = (entry, i) => {
+    const s = (lastSets.get(entry.exerciseId) || [])[i];
+    return s && s.done ? `<div class="set-last" data-last>Letztes Mal ${esc(formatKg(s.weight))} kg × ${esc(s.reps)}</div>` : '';
+  };
 
   // Wiederholungsbereich aus dem Plan nachtragen (z. B. für Trainings, die vor dem Eintragen gestartet wurden)
   let rangeFilled = false;
@@ -249,6 +260,7 @@ export async function renderWorkout(page) {
         <button type="button" class="check-btn" data-action="toggle-done" aria-pressed="${s.done}"
           aria-label="Satz ${i + 1} ${s.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>
         ${hintHtml(s, entry)}
+        ${lastHtml(entry, i)}
       </div>`).join('');
     const range = formatRepRange(entry.repMin, entry.repMax);
     const ex = exById.get(entry.exerciseId);
@@ -400,9 +412,18 @@ export async function renderWorkout(page) {
         confirmLabel: 'Entfernen', danger: true,
       });
       if (!ok) return;
+      const index = workout.entries.indexOf(entry);
       workout.entries = workout.entries.filter(x => x !== entry);
       renderEntries();
       scheduleSave(0);
+      undoToast(`${entry.exerciseName} entfernt`, async () => {
+        await flushAll();
+        const current = await getActiveWorkout();
+        if (!current || current.id !== workout.id) return; // Training inzwischen beendet
+        current.entries.splice(Math.min(index, current.entries.length), 0, entry);
+        await saveWorkout(current);
+        rerender();
+      });
     }
   });
 
@@ -509,9 +530,35 @@ export async function renderWorkout(page) {
     finished = true;
     clearTimeout(saveTimer);
     const result = await finishWorkout(workout);
-    toast(result.planUpdated ? 'Training gespeichert, Sollwerte übernommen' : 'Training gespeichert');
+    await showSummary(result);
     navigate('#/verlauf/' + workout.id, { replace: true });
   });
+
+  /** Zusammenfassung nach dem Beenden: Dauer, Sätze, Gewicht, neue Rekorde. */
+  async function showSummary({ workout: fin, planUpdated }) {
+    let newRecords = [];
+    try {
+      const records = await refreshRecords();
+      const names = new Map(fin.entries.map(e => [e.exerciseId, e.exerciseName]));
+      const exs = await getAll('exercises');
+      newRecords = exs
+        .filter(ex => names.has(ex.id) && records.get(ex.id)?.workoutId === fin.id)
+        .map(ex => `• ${ex.name}: ${formatKg(ex.record.weight)} kg × ${ex.record.reps}`);
+    } catch (err) { console.error(err); }
+    const done = countDone(fin), total = countSets(fin), volume = workoutVolume(fin);
+    const lines = [
+      `Dauer ${formatDuration(elapsed(fin))}`,
+      `${done} von ${plural(total, 'Satz', 'Sätzen')} erledigt`,
+      volume ? `${formatKg(volume)} kg bewegt` : '',
+      planUpdated ? 'Sollwerte im Plan übernommen' : '',
+    ].filter(Boolean);
+    if (newRecords.length) lines.push('', newRecords.length === 1 ? 'Neuer Rekord:' : 'Neue Rekorde:', ...newRecords);
+    await choiceDialog({
+      title: 'Training beendet',
+      message: lines.join('\n'),
+      buttons: [{ label: 'Zum Verlauf', value: true }],
+    });
+  }
 
   const unbindNotes = bindNotesEditing(listEl, exById);
 

@@ -136,6 +136,11 @@ export async function finishWorkout(workout) {
 
 // ---------- Anzeige-Hilfen ----------
 
+/** Bewegtes Gewicht: Summe Gewicht × Wiederholungen aller erledigten Sätze. */
+export function workoutVolume(w) {
+  return Math.round(w.entries.reduce((n, e) => n + e.sets.reduce((m, s) => m + (s.done ? s.weight * s.reps : 0), 0), 0) * 10) / 10;
+}
+
 export function formatDuration(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);

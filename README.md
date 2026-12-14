@@ -195,13 +195,15 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 - Beim Beenden werden die **abgehakten Werte als neue Sollwerte** in den Plan übernommen (nur Gewicht und Wiederholungen, der Aufbau des Plans bleibt). Nicht abgehakte Sätze bleiben unverändert und stehen im Verlauf als „nicht gemacht“.
 - Der **Verlauf** zeigt jedes Training mit Datum, Dauer und Übungen; Gewichte und Wiederholungen stehen erst in der Detailansicht. Im Debug-Modus lassen sich einzelne Trainings dort löschen (die Sollwerte im Plan bleiben dabei unverändert).
 - **Pausentimer:** Nach jedem abgehakten Satz startet eine Pause (Einstellungen → Pausentimer, Standard 1:30 min, in 15-s-Schritten, ganz links = aus). Die Endzeit wird gespeichert, die Pause läuft also weiter, wenn die App geschlossen ist. Mit −15 und +15 lässt sich die laufende Pause anpassen. Am Ende erscheint „Pause vorbei“ mit einem Ton (bei stummem iPhone eventuell nicht hörbar); während der Pause bleibt der Bildschirm an. Mitteilungen bei geschlossener App sind ohne Server nicht möglich.
-- **Debug-Modus** (Einstellungen → Erweitert): Nur wenn er an ist, kann man neue Pläne und Übungen anlegen und Trainings löschen (auch direkt in der Verlauf-Liste). Er gilt nur bis zum Schließen der App und ist danach wieder aus.
+- **Rekord und Fortschritt:** Jeder erledigte Satz wird aus Gewicht und Wiederholungen bewertet (geschätzte Maximalkraft für 1 Wiederholung, Formel nach Epley: Gewicht × (1 + Wdh./30)). Der beste Satz ist der Rekord der Übung und wird in der Übung gespeichert. Die Übung zeigt außerdem den besten Satz je Training als Liste und kleine Kurve. Im Training steht unter jedem Satz „Letztes Mal …“, nach dem Beenden erscheint eine Zusammenfassung mit neuen Rekorden.
+- **Rückgängig:** Nach dem Löschen oder Entfernen (Training, Plan, Übung, Übung aus Plan oder Training, Vorschlag) bietet der Hinweis unten einige Sekunden lang „Rückgängig“ an.
+- **Debug-Modus** (Einstellungen → Erweitert): Nur wenn er an ist, kann man neue Pläne und Übungen anlegen, Übungen und Trainings löschen (auch direkt in der Verlauf-Liste), Vorschläge erfassen sowie Pläne sortieren und ausblenden. Er gilt nur bis zum Schließen der App und ist danach wieder aus.
 
 ---
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (106 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (118 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“

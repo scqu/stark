@@ -207,14 +207,27 @@ export function promptDialog({ title, label, value = '', placeholder = '', confi
 // ---------- Toast ----------
 
 let toastTimer = null;
-export function toast(message, ms = 2600) {
+/**
+ * Kurzer Hinweis unten. Optional mit Knopf, z. B. „Rückgängig“:
+ * toast('Gelöscht', { action: 'Rückgängig', onAction: () => … })
+ */
+export function toast(message, opts = {}) {
+  const { ms = opts.action ? 6000 : 2600, action = null, onAction = null } = typeof opts === 'number' ? { ms: opts } : opts;
   const root = document.getElementById('toast-root');
   root.innerHTML = '';
-  const el = html(`<div class="toast" role="status">${esc(message)}</div>`);
+  const el = html(`<div class="toast${action ? ' has-action' : ''}" role="status"><span>${esc(message)}</span>${action ? `<button type="button" class="toast-action" data-toast-action>${esc(action)}</button>` : ''}</div>`);
   root.appendChild(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.remove(), ms);
+  el.querySelector('[data-toast-action]')?.addEventListener('click', async () => {
+    clearTimeout(toastTimer);
+    el.remove();
+    try { await onAction(); } catch (err) { console.error(err); toast('Rückgängig nicht möglich'); }
+  });
 }
+
+/** Hinweis „… gelöscht“ mit Knopf „Rückgängig“. */
+export const undoToast = (message, onUndo) => toast(message, { action: 'Rückgängig', onAction: onUndo });
 
 // ---------- Zwischenablage ----------
 

@@ -263,6 +263,13 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Ungenutzte Übung: einfache Löschbestätigung ohne Planwarnung', plain.includes('Übung löschen?') && !plain.includes('Plänen'));
     await page.click('.dialog button:has-text("Löschen")');
     await page.waitForSelector('#exercise-list');
+    await page.click('.toast [data-toast-action]');
+    await page.waitForSelector(`#exercise-list [data-exercise-id="${kz.id}"]`);
+    check('Rückgängig nach dem Löschen einer Übung', !!(await idb(page, async (all, put, id) => (await all('exercises')).find(e => e.id === id), kz.id)));
+    await page.goto(BASE + '#/uebungen/' + kz.id);
+    await page.click('[data-action=delete]');
+    await page.click('.dialog button:has-text("Löschen")');
+    await page.waitForSelector('#exercise-list');
 
     // ---------- Export (Teilen-Menü) ----------
     await page.goto(BASE + '#/einstellungen');
@@ -520,7 +527,12 @@ async function touchDrag(page, client, fromSel, toY) {
 
     await page.click('[data-action=finish]');
     await page.click('.dialog button:has-text("Training beenden")');
+    await page.waitForSelector('.dialog >> text=Training beendet');
+    const summary = await page.textContent('.dialog');
+    check('Zusammenfassung nach dem Beenden (Dauer, Sätze, kg, neuer Rekord)', summary.includes('Dauer') && summary.includes('erledigt') && summary.includes('kg bewegt') && summary.includes('Bankdrücken: 65 kg × 10'), summary.replace(/\s+/g, ' '));
+    await page.click('.dialog button:has-text("Zum Verlauf")');
     await page.waitForSelector('.history-entry');
+    check('Verlauf-Detail markiert den Rekord-Satz', (await page.$$('[data-record-badge]')).length >= 1);
     const planAfter = (await idb(page, async (all) => all('plans')))[0];
     const ps = planAfter.items[0].sets;
     check('Beenden übernimmt abgehakte Werte als Sollwerte, nicht abgehakte bleiben',
@@ -540,6 +552,32 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('[data-action=last-workout]');
     check('Übung verlinkt das letzte Training im Verlauf', (await page.getAttribute('[data-action=last-workout]', 'href')) === '#/verlauf/' + wo.id && (await page.textContent('[data-action=last-workout]')).includes('Push A'));
     check('Tab „Pläne“ ist bei Übungen aktiv', (await page.getAttribute('.tab[data-tab=plaene]', 'aria-current')) === 'page');
+    check('Rekord in der Übung gespeichert (aus Gewicht und Wdh. berechnet)', bd.record && bd.record.weight === 65 && bd.record.reps === 10 && bd.record.score === 86.7 && (await page.textContent('[data-record]')).includes('65 kg × 10'), JSON.stringify(bd.record));
+    check('Fortschritt der Übung: Bestwert je Training', (await page.$$('[data-progress-list] li')).length === 1);
+    check('Debug: Übung löschbar', await page.isVisible('[data-action=delete]'));
+
+    // Zweites Training: letzte Werte und Rückgängig beim Entfernen
+    await page.goto(BASE + '#/plaene');
+    await page.click('#plan-list [data-action=play]');
+    await page.waitForSelector('#workout-entries [data-last]');
+    const lastTxt = await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(1).locator('[data-last]').textContent();
+    check('Training zeigt „Letztes Mal“ unter dem Satz', lastTxt.includes('Letztes Mal 65 kg × 10') && !(await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(2).locator('[data-last]').count()), lastTxt);
+    const nEntries = (await page.$$('#workout-entries > .plan-item')).length;
+    await page.locator('#workout-entries > .plan-item').last().locator('[data-action=remove-entry]').click();
+    await page.click('.dialog button:has-text("Entfernen")');
+    const nAfterRemove = (await page.$$('#workout-entries > .plan-item')).length;
+    await page.click('.toast [data-toast-action]');
+    await page.waitForFunction((n) => document.querySelectorAll('#workout-entries > .plan-item').length === n, nEntries);
+    check('Rückgängig nach dem Entfernen einer Übung im Training', nAfterRemove === nEntries - 1);
+    await page.evaluate(async () => { // zweites Training wieder verwerfen
+      const db = await new Promise(r => { const q = indexedDB.open('stark'); q.onsuccess = () => r(q.result); });
+      const all = await new Promise(r => { const q = db.transaction('workouts').objectStore('workouts').getAll(); q.onsuccess = () => r(q.result); });
+      await new Promise(r => { const tx = db.transaction('workouts', 'readwrite'); tx.objectStore('workouts').delete(all.find(w => w.status === 'active').id); tx.oncomplete = r; });
+      db.close();
+    });
+    await page.goto(BASE + '#/uebungen/' + bd.id);
+    await page.reload();
+    await page.waitForSelector('[data-action=last-workout]');
     await page.click('[data-action=last-workout]');
     await page.waitForSelector('.history-entry');
     await page.goto(BASE + '#/verlauf');
@@ -551,7 +589,15 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.click('.dialog button:has-text("Löschen")');
     await page.waitForSelector('.page .empty');
     const left = await idb(page, async (all) => ({ wo: (await all('workouts')).length, plan: (await all('plans'))[0] }));
-    check('Training im Verlauf löschbar, Sollwerte bleiben', left.wo === 0 && left.plan.items[0].sets[1].weight === 65);
+    const recGone = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken').record);
+    check('Training im Verlauf löschbar, Sollwerte bleiben, Rekord neu berechnet', left.wo === 0 && left.plan.items[0].sets[1].weight === 65 && !recGone);
+    await page.click('.toast [data-toast-action]');
+    await page.waitForSelector('#history-list');
+    const back = await idb(page, async (all) => ({ wo: (await all('workouts')).length, rec: (await all('exercises')).find(e => e.name === 'Bankdrücken').record }));
+    check('Rückgängig nach dem Löschen eines Trainings (Rekord wieder da)', back.wo === 1 && back.rec && back.rec.weight === 65);
+    await page.click('#history-list [data-action=delete-workout]');
+    await page.click('.dialog button:has-text("Löschen")');
+    await page.waitForSelector('.page .empty');
 
     // ---------- Pläne sortieren und ausblenden (Debug) ----------
     await idb(page, async (all, put) => {
@@ -583,6 +629,27 @@ async function touchDrag(page, client, fromSel, toY) {
     const hiddenRec = await idb(page, async (all) => (await all('plans')).find(p => p.id === 'pl_testzug'));
     check('Debug: Plan ausblendbar (bleibt grau sichtbar)', hiddenRec.hidden === true && await page.isVisible('#plan-list [data-plan-id=pl_testzug].is-hidden'));
 
+    // Rückgängig im Plan: Übung entfernen und Plan löschen
+    const pushPlan = (await idb(page, async (all) => all('plans'))).find(p => p.name === 'Push A');
+    await page.goto(BASE + '#/plaene/' + pushPlan.id);
+    await page.waitForSelector('#plan-items [data-action=remove-item]');
+    await page.locator('#plan-items [data-action=remove-item]').last().click();
+    await page.click('.dialog button:has-text("Entfernen")');
+    await page.waitForTimeout(200);
+    const removedLen = (await idb(page, async (all, put, id) => (await all('plans')).find(p => p.id === id), pushPlan.id)).items.length;
+    await page.click('.toast [data-toast-action]');
+    await page.waitForFunction((n) => document.querySelectorAll('#plan-items > .plan-item').length === n, pushPlan.items.length);
+    const restoredPlan = await idb(page, async (all, put, id) => (await all('plans')).find(p => p.id === id), pushPlan.id);
+    check('Rückgängig nach dem Entfernen einer Übung aus dem Plan', removedLen === pushPlan.items.length - 1 && JSON.stringify(restoredPlan.items) === JSON.stringify(pushPlan.items));
+    await page.goto(BASE + '#/plaene/pl_testzzz');
+    await page.click('[data-action=delete-plan]');
+    await page.click('.dialog button:has-text("Plan löschen")');
+    await page.waitForSelector('#plan-list');
+    const zzzGone = !(await page.$('[data-plan-id=pl_testzzz]'));
+    await page.click('.toast [data-toast-action]');
+    await page.waitForSelector('[data-plan-id=pl_testzzz]');
+    check('Rückgängig nach dem Löschen eines Plans', zzzGone && (await idb(page, async (all) => (await all('plans')).find(p => p.id === 'pl_testzzz'))).order === 1);
+
     // Debug-Modus aus: Löschen und Anlegen verschwinden
     await page.evaluate(() => sessionStorage.removeItem('stark.debug'));
     await page.reload(); // gleiche Route: neu laden, damit die Liste ohne Debug gezeichnet wird
@@ -600,6 +667,10 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.click('#plan-list .list-item');
     await page.waitForSelector('#plan-items');
     check('Debug aus: Übungen im Plan und Plan nicht löschbar', !(await page.$('[data-action=remove-item]')) && !(await page.$('[data-action=delete-plan]')));
+    const bdEx = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
+    await page.goto(BASE + '#/uebungen/' + bdEx.id);
+    await page.waitForSelector('.exercise-form');
+    check('Debug aus: Übung nicht löschbar', !(await page.$('[data-action=delete]')));
     await page.evaluate(() => sessionStorage.setItem('stark.debug', '1'));
 
     // ---------- Kopfleiste ----------

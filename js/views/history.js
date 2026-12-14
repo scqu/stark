@@ -1,9 +1,10 @@
 // Verlauf: beendete Trainings. Werte erst in der Detailansicht; Löschen nur im Debug-Modus.
 
 import { setContext, setTitle, navigate, isDebug, rerender } from '../core.js';
-import { esc, html, formatKg, plural, icons, confirmDialog, toast } from '../ui.js';
-import { get } from '../db.js';
-import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
+import { esc, html, formatKg, plural, icons, confirmDialog, undoToast } from '../ui.js';
+import { get, put, getAll } from '../db.js';
+import { refreshRecords, bestSet } from '../records.js';
+import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration, workoutVolume } from '../workout.js';
 
 function formatDay(w) {
   return new Date(w.startedAt).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -75,13 +76,16 @@ export async function renderHistoryDetail(page, [id]) {
   setContext('Verlauf › Training', `Plan „${w.planName}“ vom ${formatDay(w)}`);
   const done = w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
   const total = w.entries.reduce((n, e) => n + e.sets.length, 0);
+  const volume = workoutVolume(w);
+  // Rekorde, die in diesem Training aufgestellt wurden (und noch gelten)
+  const recordEx = new Set((await getAll('exercises')).filter(ex => ex.record && ex.record.workoutId === w.id).map(ex => ex.id));
 
   page.appendChild(html(`
     <div class="card workout-head">
       <div class="grow">
         <div class="label">${esc(formatDay(w))}</div>
         <div class="workout-plan">${esc(w.planName)}</div>
-        <div class="sub">${esc(formatTime(w.startedAt))}–${esc(formatTime(w.finishedAt))} Uhr · ${done} von ${plural(total, 'Satz', 'Sätzen')} erledigt</div>
+        <div class="sub">${esc(formatTime(w.startedAt))}–${esc(formatTime(w.finishedAt))} Uhr · ${done} von ${plural(total, 'Satz', 'Sätzen')} erledigt${volume ? ` · ${esc(formatKg(volume))} kg bewegt` : ''}</div>
       </div>
       <div class="workout-timer">${esc(formatDuration(elapsed(w)))}</div>
     </div>`));
@@ -94,14 +98,25 @@ export async function renderHistoryDetail(page, [id]) {
       </div>`));
   }
 
+  const shownRecord = new Set();
   for (const e of w.entries) {
+    // Rekord-Satz markieren (nur einmal pro Übung)
+    const best = recordEx.has(e.exerciseId) && !shownRecord.has(e.exerciseId) ? bestSet(e) : null;
+    let recordIdx = -1;
+    if (best) {
+      const rec = (await get('exercises', e.exerciseId)).record;
+      if (rec.weight === best.weight && rec.reps === best.reps) {
+        recordIdx = e.sets.findIndex(s => s.done && s.weight === best.weight && s.reps === best.reps);
+        shownRecord.add(e.exerciseId);
+      }
+    }
     const rows = e.sets.map((s, i) => {
       const target = s.targetWeight !== null && s.targetWeight !== undefined
         ? `<span class="target">Soll ${esc(formatKg(s.targetWeight))} × ${esc(s.targetReps)}</span>` : '';
       return `
         <div class="history-set ${s.done ? 'done' : 'missed'}">
           <span class="set-no">${i + 1}</span>
-          <span class="vals">${esc(formatKg(s.weight))} kg × ${esc(s.reps)} ${target}</span>
+          <span class="vals">${esc(formatKg(s.weight))} kg × ${esc(s.reps)} ${target}${i === recordIdx ? ' <span class="record-badge" data-record-badge>Rekord</span>' : ''}</span>
           <span class="state">${s.done ? icons.check : 'nicht gemacht'}</span>
         </div>`;
     }).join('');
@@ -126,11 +141,16 @@ export async function renderHistoryDetail(page, [id]) {
 async function confirmDelete(w) {
   const ok = await confirmDialog({
     title: 'Training löschen?',
-    message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird endgültig aus dem Verlauf gelöscht. Die Sollwerte im Plan bleiben unverändert.`,
+    message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird aus dem Verlauf gelöscht. Die Sollwerte im Plan bleiben unverändert.`,
     confirmLabel: 'Löschen', danger: true,
   });
   if (!ok) return false;
   await deleteWorkout(w.id);
-  toast('Training gelöscht');
+  await refreshRecords();
+  undoToast('Training gelöscht', async () => {
+    await put('workouts', w);
+    await refreshRecords();
+    rerender();
+  });
   return true;
 }
