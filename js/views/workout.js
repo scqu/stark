@@ -1,6 +1,6 @@
 // Aktives Training: Sätze abhaken, Werte anpassen, Übungen/Sätze ändern, Stoppuhr, Beenden.
 
-import { setContext, setTitle, navigate, registerFlusher } from '../core.js';
+import { setContext, setTitle, navigate, registerFlusher, onSecond } from '../core.js';
 import { listExercises, saveExercise } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
 import { makeSortable } from '../sortable.js';
@@ -70,7 +70,7 @@ export async function renderWorkout(page) {
   page.appendChild(head);
   const timerEl = head.querySelector('[data-timer]');
   const progressEl = head.querySelector('[data-progress]');
-  const tick = setInterval(() => { timerEl.textContent = formatDuration(elapsed(workout)); }, 1000);
+  const stopTick = onSecond(() => { timerEl.textContent = formatDuration(elapsed(workout)); });
   function updateProgress() {
     const done = countDone(workout), total = countSets(workout);
     const pct = total ? Math.round(done / total * 100) : 0;
@@ -332,7 +332,7 @@ export async function renderWorkout(page) {
   });
 
   return async () => {
-    clearInterval(tick);
+    stopTick();
     unsortable();
     await saveNow();
     unregister();

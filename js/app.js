@@ -2,7 +2,7 @@
 
 import { openDB, getMeta, setMeta, now } from './db.js';
 import { toast, hasOverlay } from './ui.js';
-import { APP_VERSION, getContext, setRenderHook, navigate, flushAll } from './core.js';
+import { APP_VERSION, getContext, setRenderHook, navigate, flushAll, onSecond } from './core.js';
 import { openSuggestionSheet, syncDoneSuggestions } from './suggestions.js';
 import * as startView from './views/start.js';
 import * as exercisesView from './views/exercises.js';
@@ -74,7 +74,7 @@ async function render() {
 
 const bannerEl = document.getElementById('workout-banner');
 let bannerWorkout = null;
-let bannerTimer = null;
+let bannerStop = null;
 
 async function refreshBanner() {
   bannerWorkout = await getActiveWorkout();
@@ -84,13 +84,13 @@ async function refreshBanner() {
 function updateBanner() {
   const show = !!bannerWorkout && location.hash !== '#/training';
   bannerEl.hidden = !show;
-  clearInterval(bannerTimer);
+  if (bannerStop) { bannerStop(); bannerStop = null; }
   if (!show) return;
   bannerEl.querySelector('[data-banner-plan]').textContent = bannerWorkout.planName;
   const timeEl = bannerEl.querySelector('[data-banner-time]');
   const tick = () => { timeEl.textContent = formatDuration(elapsed(bannerWorkout)); };
   tick();
-  bannerTimer = setInterval(tick, 1000);
+  bannerStop = onSecond(tick);
 }
 
 window.addEventListener('stark:workout-changed', refreshBanner);
@@ -133,7 +133,13 @@ async function setupServiceWorker() {
   });
   try {
     const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
-    const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+    // Update-Prüfung höchstens alle 15 Minuten (spart Netz und Akku)
+    let lastCheck = 0;
+    const check = () => {
+      if (!navigator.onLine || Date.now() - lastCheck < 15 * 60 * 1000) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => {});
+    };
     check();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     window.addEventListener('online', check);
@@ -168,7 +174,8 @@ async function boot() {
   localStorage.setItem('stark.version', APP_VERSION);
 
   await refreshBanner();
-  await render();
+  // Nur rendern, wenn nicht schon ein hashchange während des Starts gerendert hat
+  if (renderToken === 0) await render();
 
   if (lastVersion && lastVersion !== APP_VERSION) toast(`Aktualisiert auf Version ${APP_VERSION}`);
 

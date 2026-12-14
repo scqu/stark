@@ -6,7 +6,7 @@
 //
 // Aufruf (Node.js + Playwright nötig):  node tests/selbsttest.js
 
-/* global window, self, indexedDB, caches, getComputedStyle -- werden nur in page.evaluate() im Browser verwendet */
+/* global window, self, document, indexedDB, caches, getComputedStyle -- werden nur in page.evaluate() im Browser verwendet */
 
 const http = require('http');
 const fs = require('fs');
@@ -331,6 +331,24 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/uebungen');
     await page.waitForSelector('#exercise-list');
     check('Banner über der Tab-Leiste zeigt laufendes Training', await page.isVisible('#workout-banner') && (await page.textContent('#workout-banner')).includes('Push A'));
+    await browser.startTracing(page, { categories: ['disabled-by-default-devtools.timeline.frame'] });
+    await page.waitForTimeout(5000);
+    const frames = JSON.parse((await browser.stopTracing()).toString()).traceEvents.filter(e => e.name === 'DrawFrame').length;
+    check('Akku: im Leerlauf (5 s, Banner sichtbar) kaum Neuzeichnen', frames < 30, `${frames} Bilder`);
+    check('Akku: Banner ohne Dauer-Animation', await page.evaluate(() => [...document.querySelectorAll('#workout-banner, #workout-banner *')].every(el => getComputedStyle(el).animationName === 'none')));
+    const pausedOk = await page.evaluate(async () => {
+      const el = document.querySelector('[data-banner-time]');
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const before = el.textContent;
+      await new Promise(r => setTimeout(r, 2300));
+      const stillSame = el.textContent === before;
+      delete document.visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise(r => setTimeout(r, 1300));
+      return stillSame && el.textContent !== before;
+    });
+    check('Akku: Sekundentakt schläft im Hintergrund und läuft danach weiter', pausedOk);
     await page.goto(BASE + '#/plaene');
     await page.waitForSelector('#plan-list [data-action=play]');
     await page.click('#plan-list [data-action=play]');
