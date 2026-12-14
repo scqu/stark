@@ -2,6 +2,7 @@
 
 import { setContext, setTitle, navigate, isDebug, rerender } from '../core.js';
 import { esc, html, formatKg, plural, icons, confirmDialog, toast } from '../ui.js';
+import { get } from '../db.js';
 import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
 function formatDay(w) {
@@ -84,6 +85,14 @@ export async function renderHistoryDetail(page, [id]) {
       </div>
       <div class="workout-timer">${esc(formatDuration(elapsed(w)))}</div>
     </div>`));
+
+  // Knopf zum zugehörigen Plan (falls es ihn noch gibt)
+  if (w.planId && await get('plans', w.planId)) {
+    page.appendChild(html(`
+      <div class="stack" style="margin-bottom:12px">
+        <a class="btn secondary block" href="#/plaene/${esc(w.planId)}" data-action="open-plan">${icons.chevron}<span>Zum Plan</span></a>
+      </div>`));
+  }
 
   for (const e of w.entries) {
     const rows = e.sets.map((s, i) => {

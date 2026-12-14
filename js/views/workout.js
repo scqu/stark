@@ -4,6 +4,7 @@ import { setContext, setTitle, navigate, registerFlusher, onSecond, isDebug } fr
 import { listExercises, saveExercise, get } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
 import { makeSortable } from '../sortable.js';
+import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged } from '../workout.js';
 
 const WEIGHT_STEP = 0.5;
@@ -151,7 +152,6 @@ export async function renderWorkout(page) {
       </div>`).join('');
     const range = formatRepRange(entry.repMin, entry.repMax);
     const ex = exById.get(entry.exerciseId);
-    const notes = ex && ex.notes ? ex.notes.trim() : '';
     return `
       <li class="plan-item ${entry.collapsed ? 'collapsed' : ''} ${allDone(entry) ? 'all-done' : ''}" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
         <div class="plan-item-head">
@@ -165,10 +165,10 @@ export async function renderWorkout(page) {
               <span class="sub" style="display:block" data-summary>${esc(entrySummary(entry))}</span>
             </span>
           </button>
-          ${notes ? `<button type="button" class="icon-btn" data-action="toggle-notes" aria-expanded="false" aria-label="Notizen zu ${esc(entry.exerciseName)} anzeigen">${icons.note}</button>` : ''}
+          ${ex ? notesButtonHtml(entry.exerciseName) : ''}
           <button type="button" class="icon-btn danger" data-action="remove-entry" ${anyDone(entry) ? 'hidden' : ''} aria-label="${esc(entry.exerciseName)} aus dem Training entfernen">${icons.trash}</button>
         </div>
-        ${notes ? `<div class="entry-notes" data-notes hidden>${esc(notes)}</div>` : ''}
+        ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
           ${range ? `<div class="range-line body-range">Wdh.-Bereich ${esc(range)}</div>` : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>'}
           <div class="sets-count">
@@ -240,12 +240,7 @@ export async function renderWorkout(page) {
     if (!entry) return;
     const action = btn.dataset.action;
 
-    if (action === 'toggle-notes') {
-      const box = li.querySelector('[data-notes]');
-      box.hidden = !box.hidden;
-      btn.setAttribute('aria-expanded', String(!box.hidden));
-      return;
-    }
+    if (action === 'toggle-notes') { toggleNotes(li, btn); return; }
     if (action === 'toggle-collapse') {
       entry.collapsed = !entry.collapsed;
       li.classList.toggle('collapsed', entry.collapsed);
@@ -416,9 +411,12 @@ export async function renderWorkout(page) {
     navigate('#/verlauf/' + workout.id, { replace: true });
   });
 
+  const unbindNotes = bindNotesEditing(listEl, exById);
+
   return async () => {
     stopTick();
     unsortable();
+    await unbindNotes();
     await saveNow();
     unregister();
     notifyWorkoutChanged();

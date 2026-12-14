@@ -189,6 +189,14 @@ async function touchDrag(page, client, fromSel, toY) {
     await firstItem.locator('[data-range=repMax]').fill('12');
     const hint0 = firstItem.locator('.set-row').nth(0).locator('[data-hint]');
     check('Plan: Hinweis „Gewicht reduzieren“ unter dem Bereich', await hint0.isVisible() && (await hint0.textContent()).includes('reduzieren') && !(await firstItem.locator('.set-row').nth(1).locator('[data-hint]').isVisible()));
+    const pNotesHidden = !(await firstItem.locator('[data-notes]').isVisible());
+    await firstItem.locator('[data-action=toggle-notes]').click();
+    const pNotes = firstItem.locator('[data-notes-input]');
+    const pNotesShown = await pNotes.isVisible() && (await pNotes.inputValue()) === 'Schulterblätter zusammen';
+    await pNotes.fill('Schulterblätter zusammen, Brust raus');
+    await page.waitForTimeout(900);
+    const exAfterPlan = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
+    check('Plan: Notizen einblendbar und bearbeitbar', pNotesHidden && pNotesShown && exAfterPlan.notes === 'Schulterblätter zusammen, Brust raus', exAfterPlan.notes);
     await page.waitForTimeout(700);
 
     await page.reload();
@@ -384,7 +392,12 @@ async function touchDrag(page, client, fromSel, toY) {
     await e1.nth(0).locator('[data-action=toggle-done]').click();
     check('Löschen-Knopf verschwindet nach dem ersten erledigten Satz', trashBefore && !(await firstEntry.locator('[data-action=remove-entry]').isVisible()));
     await firstEntry.locator('[data-action=toggle-notes]').click();
-    check('Notizen der Übung im Training einblendbar', await firstEntry.locator('[data-notes]').isVisible() && (await firstEntry.locator('[data-notes]').textContent()).includes('Schulterblätter'));
+    const wNotes = firstEntry.locator('[data-notes-input]');
+    check('Notizen der Übung im Training einblendbar', await wNotes.isVisible() && (await wNotes.inputValue()).includes('Brust raus'));
+    await wNotes.fill('Schulterblätter zusammen, Brust raus, Füße fest');
+    await page.waitForTimeout(900);
+    const exAfterWo = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
+    check('Training: eingeblendete Notiz bearbeitbar (in der Übung gespeichert)', exAfterWo.notes.endsWith('Füße fest'), exAfterWo.notes);
     check('Wiederholungsbereich auch in der Übung', (await firstEntry.locator('.plan-item-body .body-range').textContent()).includes('9–12'));
     await e1.nth(1).locator('[data-field=weight]').fill('65');
     await e1.nth(1).locator('[data-action=toggle-done]').click();
@@ -419,7 +432,7 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Fertige Übung klappt zu, nächste offene klappt auf', await page.$$eval('#workout-entries > .plan-item', els =>
       els[2].classList.contains('collapsed') && !els[0].classList.contains('collapsed') && els[1].classList.contains('collapsed')));
     check('Fertige Übung hellgrau', await page.$$eval('#workout-entries > .plan-item', els =>
-      els[2].classList.contains('all-done') && !els[0].classList.contains('all-done') && getComputedStyle(els[2]).backgroundColor === 'rgb(242, 242, 244)'));
+      els[2].classList.contains('all-done') && !els[0].classList.contains('all-done') && getComputedStyle(els[2]).backgroundColor === 'rgb(230, 230, 234)' && getComputedStyle(els[2].querySelector('.plan-item-head')).opacity === '0.45'));
     await page.waitForTimeout(500);
     check('Stoppuhr läuft', /^\d+:\d\d$/.test((await page.textContent('[data-timer]')).trim()));
 
@@ -480,6 +493,7 @@ async function touchDrag(page, client, fromSel, toY) {
     const wo = (await idb(page, async (all) => all('workouts')))[0];
     check('Verlauf speichert alte Sollwerte und tatsächliche Werte', wo.status === 'finished' && wo.entries[0].sets[1].targetWeight === 1 && wo.entries[0].sets[1].weight === 65 && wo.entries[0].sets[2].done === false);
     check('Detail zeigt nicht gemachte Sätze', (await page.textContent('.page')).includes('nicht gemacht'));
+    check('Verlauf-Detail: Knopf zum Plan', (await page.getAttribute('[data-action=open-plan]', 'href')) === '#/plaene/' + planAfter.id);
     await page.goto(BASE + '#/verlauf');
     await page.waitForSelector('#history-list');
     const hist = await page.textContent('#history-list');
