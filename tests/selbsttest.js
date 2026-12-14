@@ -1,0 +1,321 @@
+// Selbsttest für Stark (nicht Teil der App, wird vom Service Worker nicht gecacht).
+//
+// Startet einen kleinen Webserver, der die App unter /stark/ ausliefert (wie GitHub Pages),
+// und prüft sie in einem Headless-Chromium mit iPhone-Emulation:
+// Offline-Betrieb, Export/Import, Löschwarnung, Drag & Drop, Vorschläge, Updates.
+//
+// Aufruf (Node.js + Playwright nötig):  node tests/selbsttest.js
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium, devices } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const PORT = 8765;
+const BASE = `http://localhost:${PORT}/stark/`;
+const overrides = new Map(); // Pfad -> Inhalt (simuliert neue Dateien auf dem Server)
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, BASE);
+  if (!url.pathname.startsWith('/stark/')) { res.writeHead(404); return res.end(); }
+  let rel = decodeURIComponent(url.pathname.slice('/stark/'.length)) || 'index.html';
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = path.join(ROOT, rel);
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' };
+  if (overrides.has(rel)) { res.writeHead(200, headers); return res.end(overrides.get(rel)); }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, headers); res.end(buf);
+  });
+});
+
+const results = [];
+function check(name, ok, info = '') {
+  results.push({ name, ok: !!ok, info });
+  console.log(`${ok ? '✅' : '❌'} ${name}${info ? ' – ' + info : ''}`);
+}
+
+async function idb(page, fn, ...args) {
+  return page.evaluate(async ([src, args]) => {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('stark'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const all = (store) => new Promise((res) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => res(r.result); });
+    const put = (store, v) => new Promise((res) => { const tx = db.transaction(store, 'readwrite'); tx.objectStore(store).put(v); tx.oncomplete = res; });
+    const result = await (new Function('all', 'put', 'args', `return (${src})(all, put, ...args)`))(all, put, args);
+    db.close();
+    return result;
+  }, [fn.toString(), args]);
+}
+
+async function waitForController(page) {
+  await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 });
+}
+
+async function addExercise(page, name, notes = '') {
+  await page.goto(BASE + '#/uebungen/neu');
+  await page.fill('#ex-name', name);
+  await page.fill('#ex-notes', notes);
+  await page.click('.exercise-form button[type=submit]');
+  await page.waitForSelector(`#exercise-list >> text=${name}`);
+}
+
+async function itemOrder(page) {
+  return page.$$eval('#plan-items > .plan-item', els => els.map(e => e.querySelector('.title').textContent));
+}
+
+async function touchDrag(page, client, fromSel, toY) {
+  const box = await page.locator(fromSel).boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  const steps = 12;
+  for (let i = 1; i <= steps; i++) {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (toY - y) * i / steps }] });
+    await page.waitForTimeout(16);
+  }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+(async () => {
+  await new Promise(r => server.listen(PORT, r));
+  const browser = await chromium.launch();
+  const device = devices['iPhone 13'];
+  const ctx = await browser.newContext({ ...device, acceptDownloads: true });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://localhost:${PORT}` });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !(m.location().url || '').startsWith('https://example.com')) errors.push(m.text() + ' @ ' + (m.location().url || '?')); });
+
+  try {
+    // ---------- Start & Service Worker ----------
+    await page.goto(BASE);
+    await page.waitForSelector('.wordmark');
+    check('Startseite zeigt Schriftzug „Stark“', (await page.textContent('.wordmark')) === 'Stark');
+    await waitForController(page);
+    const cached = await page.evaluate(async () => (await caches.keys()).join(','));
+    check('Service Worker aktiv und Dateien gecacht', cached.includes('stark-1.'), cached);
+    const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).scope);
+    check('Service Worker läuft im Unterpfad /stark/', scope === BASE, scope);
+
+    // ---------- Übungen & Plan ----------
+    await addExercise(page, 'Bankdrücken', 'Schulterblätter zusammen');
+    await addExercise(page, 'Kniebeuge');
+    await addExercise(page, 'Klimmzüge');
+    check('3 Übungen angelegt', (await page.$$('#exercise-list li')).length === 3);
+
+    await page.goto(BASE + '#/plaene');
+    await page.click('[data-action=new-plan]');
+    await page.fill('#prompt-input', 'Push A');
+    await page.click('.dialog button[type=submit]');
+    await page.waitForSelector('#plan-items');
+    for (const n of ['Bankdrücken', 'Kniebeuge', 'Bankdrücken']) {
+      await page.click('[data-action=add-item]');
+      await page.click(`.sheet [data-pick]:has-text("${n}")`);
+      await page.waitForSelector('.overlay', { state: 'detached' });
+    }
+    check('Plan mit 3 Einträgen (Übung doppelt erlaubt)', JSON.stringify(await itemOrder(page)) === JSON.stringify(['Bankdrücken', 'Kniebeuge', 'Bankdrücken']));
+
+    const first = page.locator('#plan-items > .plan-item').first();
+    await first.locator('[data-action=sets-plus]').click();
+    await first.locator('.set-row').nth(0).locator('[data-field=weight]').fill('62,5');
+    await first.locator('.set-row').nth(1).locator('[data-action=weight-plus]').click();
+    await first.locator('.set-row').nth(1).locator('[data-action=weight-plus]').click();
+    await first.locator('.set-row').nth(0).locator('[data-field=reps]').fill('8');
+    await page.waitForTimeout(700);
+
+    // Drag & Drop per Maus: letzten Eintrag nach oben
+    const handles = page.locator('#plan-items .drag-handle');
+    const hb = await handles.nth(1).boundingBox();
+    const tb = await handles.nth(0).boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hb.x + hb.width / 2, tb.y - 10, { steps: 10 });
+    await page.mouse.up();
+    check('Drag & Drop (Maus) ändert Reihenfolge', JSON.stringify(await itemOrder(page)) === JSON.stringify(['Kniebeuge', 'Bankdrücken', 'Bankdrücken']), (await itemOrder(page)).join(', '));
+
+    // Drag & Drop per Touch: Kniebeuge ans Ende
+    const client = await ctx.newCDPSession(page);
+    const lastBox = await page.locator('#plan-items > .plan-item').last().boundingBox();
+    await touchDrag(page, client, '#plan-items > .plan-item:first-child .drag-handle', lastBox.y + lastBox.height + 40);
+    await page.waitForTimeout(500);
+    check('Drag & Drop (Touch) ändert Reihenfolge', JSON.stringify(await itemOrder(page)) === JSON.stringify(['Bankdrücken', 'Bankdrücken', 'Kniebeuge']), (await itemOrder(page)).join(', '));
+
+    await page.reload();
+    await page.waitForSelector('#plan-items');
+    const plan = (await idb(page, async (all) => all('plans')))[0];
+    const s = plan.items[0].sets;
+    check('Sollwerte gespeichert (4 Sätze, 62,5 kg × 8, 0,5er-Schritte)',
+      s.length === 4 && s[0].weight === 62.5 && s[0].reps === 8 && s[1].weight === 1,
+      JSON.stringify(s));
+    check('Reihenfolge nach Neuladen erhalten', JSON.stringify(await itemOrder(page)) === JSON.stringify(['Bankdrücken', 'Bankdrücken', 'Kniebeuge']));
+
+    // ---------- Vorschläge ----------
+    await page.click('#suggest-btn');
+    const ctxText = await page.textContent('.context-box');
+    check('Vorschlag-Fenster zeigt Kontext (Bildschirm + Plan)', ctxText.includes('Trainingsplan bearbeiten') && ctxText.includes('Push A'), ctxText.trim().replace(/\s+/g, ' '));
+    await page.fill('#suggest-text', 'Pausentimer zwischen den Sätzen');
+    await page.click('.suggest-form button[type=submit]');
+    await page.waitForSelector('.overlay', { state: 'detached' });
+    const sugg = (await idb(page, async (all) => all('suggestions')))[0];
+    check('Vorschlag mit ID, Datum, Kontext, Text, Status gespeichert',
+      /^V-\d{8}-[A-Z0-9]{4}$/.test(sugg.id) && sugg.createdAt && sugg.context.screen === 'Trainingsplan bearbeiten' && sugg.status === 'open',
+      sugg.id);
+
+    await page.goto(BASE + '#/einstellungen/vorschlaege');
+    await page.click('[data-action=copy-prompt]');
+    await page.waitForTimeout(300);
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    check('„Prompt kopieren“ enthält offene Vorschläge + Anweisungen',
+      prompt.includes(sugg.id) && prompt.includes('Pausentimer') && prompt.includes('suggestions-done.json') && prompt.includes('App-Version'));
+
+    // ---------- Löschwarnung ----------
+    const kb = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Kniebeuge'));
+    await page.goto(BASE + '#/uebungen/' + kb.id);
+    await page.click('[data-action=delete]');
+    const warn = await page.textContent('.dialog');
+    check('Löschwarnung nennt betroffenen Plan', warn.includes('in Plänen verwendet') && warn.includes('Push A') && warn.includes('auch dort entfernt'), warn.replace(/\s+/g, ' ').slice(0, 140));
+    await page.click('.dialog button:has-text("Abbrechen")');
+    check('Abbrechen lässt Übung bestehen', !!(await idb(page, async (all, put, id) => (await all('exercises')).find(e => e.id === id), kb.id)));
+    await page.click('[data-action=delete]');
+    await page.click('.dialog button:has-text("Trotzdem löschen")');
+    await page.waitForSelector('#exercise-list');
+    const after = await idb(page, async (all) => ({ ex: await all('exercises'), plans: await all('plans') }));
+    check('Übung gelöscht und aus Plan entfernt', !after.ex.some(e => e.name === 'Kniebeuge') && after.plans[0].items.every(i => i.exerciseId !== kb.id) && after.plans[0].items.length === 2);
+
+    const kz = after.ex.find(e => e.name === 'Klimmzüge');
+    await page.goto(BASE + '#/uebungen/' + kz.id);
+    await page.click('[data-action=delete]');
+    const plain = await page.textContent('.dialog');
+    check('Ungenutzte Übung: einfache Löschbestätigung ohne Planwarnung', plain.includes('Übung löschen?') && !plain.includes('Plänen'));
+    await page.click('.dialog button:has-text("Löschen")');
+    await page.waitForSelector('#exercise-list');
+
+    // ---------- Export (Teilen-Menü) ----------
+    await page.goto(BASE + '#/einstellungen');
+    await page.waitForSelector('[data-action=export]');
+    await page.evaluate(() => {
+      window.__shared = null;
+      navigator.canShare = () => true;
+      navigator.share = async (d) => { window.__shared = { name: d.files[0].name, text: await d.files[0].text() }; };
+    });
+    await page.click('[data-action=export]');
+    await page.waitForFunction(() => window.__shared);
+    const shared = await page.evaluate(() => window.__shared);
+    const backup = JSON.parse(shared.text);
+    check('Export über Teilen-Menü (Web Share API)', /^stark-backup-\d{4}-\d{2}-\d{2}\.json$/.test(shared.name) && backup.format === 'stark-backup', shared.name);
+    check('Export enthält Übungen, Pläne, Vorschläge',
+      backup.data.exercises.length === 1 && backup.data.plans.length === 1 && backup.data.suggestions.length === 1);
+    await page.waitForTimeout(300);
+    check('Letztes Backup wird vermerkt', !(await page.textContent('[data-last-backup]')).includes('noch nie'));
+
+    // Export-Fallback: Download
+    await page.evaluate(() => { navigator.canShare = undefined; });
+    await page.waitForSelector('[data-action=export]');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export]')]);
+    const dlPath = await download.path();
+    const dl = JSON.parse(fs.readFileSync(dlPath, 'utf8'));
+    check('Export-Fallback als Download', dl.data.plans[0].name === 'Push A', download.suggestedFilename());
+
+    // ---------- Import in frische App ----------
+    const ctx2 = await browser.newContext({ ...device });
+    const p2 = await ctx2.newPage();
+    p2.on('pageerror', e => errors.push('[ctx2] ' + e.message));
+    await p2.goto(BASE + '#/einstellungen');
+    await p2.waitForSelector('[data-action=import]');
+    await p2.setInputFiles('[data-import-input]', { name: 'kaputt.json', mimeType: 'application/json', buffer: Buffer.from('{"foo": 1}') });
+    await p2.waitForSelector('.dialog');
+    check('Ungültige Datei wird abgelehnt', (await p2.textContent('.dialog')).includes('Import nicht möglich'));
+    await p2.click('.dialog button');
+
+    await addExercise(p2, 'Wird ersetzt');
+    await p2.goto(BASE + '#/einstellungen');
+    await p2.waitForSelector('[data-action=import]');
+    await p2.setInputFiles('[data-import-input]', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(shared.text) });
+    await p2.waitForSelector('.dialog');
+    const q = await p2.textContent('.dialog');
+    check('Import fragt, ob bestehende Daten ersetzt werden', q.includes('ersetzt') && q.includes('1 Übung'));
+    await p2.click('.dialog button:has-text("Bestehende Daten ersetzen")');
+    await p2.waitForTimeout(500);
+    const imported = await idb(p2, async (all) => ({ ex: await all('exercises'), plans: await all('plans'), sg: await all('suggestions') }));
+    check('Import „Ersetzen“ stellt Daten exakt wieder her',
+      imported.ex.length === 1 && imported.ex[0].name === 'Bankdrücken' && imported.plans[0].items[0].sets[0].weight === 62.5 && imported.sg[0].id === sugg.id);
+
+    await addExercise(p2, 'Zusatzübung');
+    await p2.goto(BASE + '#/einstellungen');
+    await p2.waitForSelector('[data-action=import]');
+    await p2.setInputFiles('[data-import-input]', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(shared.text) });
+    await p2.click('.dialog button:has-text("Zusammenführen")');
+    await p2.waitForTimeout(500);
+    const merged = await idb(p2, async (all) => (await all('exercises')).map(e => e.name).sort());
+    check('Import „Zusammenführen“ behält bestehende Daten', JSON.stringify(merged) === JSON.stringify(['Bankdrücken', 'Zusatzübung']));
+    await ctx2.close();
+
+    // ---------- Offline ----------
+    await ctx.setOffline(true);
+    const netOk = await page.evaluate(() => fetch('https://example.com/', { mode: 'no-cors' }).then(() => true, () => false));
+    check('Offline-Modus aktiv (Netz blockiert)', !netOk);
+    await page.goto(BASE + '#/plaene');
+    await page.reload(); // vollständiger Neustart der Seite ohne Netz
+    await page.waitForSelector('#plan-list');
+    check('Offline: App startet und zeigt gespeicherte Pläne', (await page.textContent('#plan-list')).includes('Push A'));
+    await page.goto(BASE + '#/uebungen');
+    await page.waitForSelector('#exercise-list');
+    check('Offline: Übungen verfügbar', (await page.textContent('#exercise-list')).includes('Bankdrücken'));
+    await page.screenshot({ path: path.join(require('os').tmpdir(), 'stark-offline.png') }).catch(() => {});
+    const p3 = await ctx.newPage(); // neuer Tab, wie ein Kaltstart vom Home-Bildschirm
+    await p3.goto(BASE);
+    await p3.waitForSelector('.wordmark');
+    check('Offline: Kaltstart in neuem Tab', (await p3.textContent('.wordmark')) === 'Stark');
+    await p3.close();
+    await ctx.setOffline(false);
+
+    // ---------- suggestions-done.json ----------
+    overrides.set('suggestions-done.json', JSON.stringify({ done: [sugg.id] }));
+    await page.goto(BASE + '#/start');
+    await page.reload();
+    await page.waitForFunction(async (id) => {
+      const db = await new Promise(r => { const q = indexedDB.open('stark'); q.onsuccess = () => r(q.result); });
+      const s = await new Promise(r => { const q = db.transaction('suggestions').objectStore('suggestions').get(id); q.onsuccess = () => r(q.result); });
+      db.close();
+      return s && s.status === 'done';
+    }, sugg.id, { timeout: 10000 }).catch(() => {});
+    const doneS = (await idb(page, async (all) => all('suggestions')))[0];
+    check('suggestions-done.json markiert Vorschlag als erledigt', doneS.status === 'done' && doneS.doneAt);
+
+    // ---------- Update ----------
+    overrides.set('version.js', fs.readFileSync(path.join(ROOT, 'version.js'), 'utf8').replace(/APP_VERSION = '[^']+'/, "APP_VERSION = '9.9.9'"));
+    overrides.set('sw.js', fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').replace(/SW_VERSION = '[^']+'/, "SW_VERSION = '9.9.9'"));
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await page.waitForFunction(() => self.APP_VERSION === '9.9.9', null, { timeout: 15000 }).catch(() => {});
+    const v = await page.evaluate(() => self.APP_VERSION);
+    const keys = await page.evaluate(async () => (await caches.keys()).join(','));
+    check('Update: neue Version wird automatisch übernommen', v === '9.9.9' && keys === 'stark-9.9.9', `Version ${v}, Caches ${keys}`);
+    overrides.clear();
+
+    // ---------- Backup-Erinnerung ----------
+    await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 20 * 86400000).toISOString() }));
+    await page.goto(BASE + '#/start');
+    await page.reload();
+    await page.waitForSelector('.wordmark');
+    const rem = await page.$('[data-backup-reminder]');
+    check('Backup-Erinnerung nach >14 Tagen', rem && (await rem.textContent()).includes('20 Tage'));
+    await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date().toISOString() }));
+    await page.reload();
+    await page.waitForSelector('.wordmark');
+    check('Keine Erinnerung bei frischem Backup', !(await page.$('[data-backup-reminder]')));
+
+    check('Keine JavaScript-Fehler', errors.length === 0, errors.join(' | '));
+  } catch (err) {
+    check('Testlauf ohne Abbruch', false, err.stack || String(err));
+  } finally {
+    await browser.close();
+    server.close();
+    const failed = results.filter(r => !r.ok).length;
+    console.log(`\n${results.length - failed}/${results.length} Prüfungen bestanden.`);
+    process.exit(failed ? 1 : 0);
+  }
+})();

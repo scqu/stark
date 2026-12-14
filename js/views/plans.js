@@ -1,0 +1,374 @@
+// Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
+
+import { setContext, setTitle, navigate, registerFlusher } from '../core.js';
+import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem } from '../db.js';
+import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
+import { makeSortable } from '../sortable.js';
+
+const WEIGHT_STEP = 0.5;
+
+function setCount(plan) { return plan.items.reduce((n, i) => n + i.sets.length, 0); }
+
+export async function renderList(page) {
+  setTitle('Trainingspläne');
+  setContext('Trainingspläne');
+  const plans = await listPlans();
+
+  const toolbar = html(`
+    <div class="toolbar">
+      <button type="button" class="btn" data-action="new-plan">${icons.plus}<span>Neuer Plan</span></button>
+    </div>`);
+  page.appendChild(toolbar);
+  toolbar.querySelector('button').addEventListener('click', createPlan);
+
+  if (!plans.length) {
+    page.appendChild(html(`
+      <div class="empty">
+        <strong>Noch keine Trainingspläne</strong>
+        Erstelle einen Plan und füge Übungen mit Sätzen, Gewicht und Wiederholungen hinzu.
+      </div>`));
+    return;
+  }
+  const list = html('<ul class="list" id="plan-list"></ul>');
+  for (const p of plans) {
+    list.appendChild(html(`
+      <li data-plan-id="${esc(p.id)}">
+        <a class="list-item" href="#/plaene/${esc(p.id)}">
+          <div class="grow">
+            <div class="title">${esc(p.name)}</div>
+            <div class="sub">${plural(p.items.length, 'Übung', 'Übungen')} · ${plural(setCount(p), 'Satz', 'Sätze')}</div>
+          </div>
+          ${icons.chevron}
+        </a>
+      </li>`));
+  }
+  page.appendChild(list);
+}
+
+async function createPlan() {
+  const name = await promptDialog({ title: 'Neuer Trainingsplan', label: 'Name', placeholder: 'z. B. Oberkörper A', confirmLabel: 'Erstellen' });
+  if (!name) return;
+  const plan = await savePlan({ name, items: [] });
+  navigate('#/plaene/' + plan.id);
+}
+
+function setsSummary(sets) {
+  if (!sets.length) return 'Keine Sätze';
+  const sameReps = sets.every(s => s.reps === sets[0].reps);
+  const sameWeight = sets.every(s => s.weight === sets[0].weight);
+  if (sameReps && sameWeight) return `${sets.length} × ${sets[0].reps} Wdh. · ${formatKg(sets[0].weight)} kg`;
+  return `${plural(sets.length, 'Satz', 'Sätze')} · ${sets.map(s => s.reps).join('/')} Wdh.`;
+}
+
+export async function renderEditor(page, [planId]) {
+  const [plan, exercises] = await Promise.all([get('plans', planId), listExercises()]);
+  if (!plan) {
+    setTitle('Trainingsplan');
+    setContext('Trainingsplan', 'nicht gefunden');
+    page.appendChild(html('<div class="empty"><strong>Plan nicht gefunden</strong>Er wurde vielleicht gelöscht.</div>'));
+    return;
+  }
+  const exById = new Map(exercises.map(e => [e.id, e]));
+  let lastItemName = '';
+
+  setTitle('Plan bearbeiten');
+  const updateContext = () => {
+    let details = `Plan „${plan.name}“ (ID ${plan.id}, ${plural(plan.items.length, 'Übung', 'Übungen')})`;
+    if (lastItemName) details += `, zuletzt bearbeitet: Übung „${lastItemName}“`;
+    setContext('Trainingsplan bearbeiten', details);
+  };
+  updateContext();
+
+  // ---------- Speichern (automatisch, verzögert) ----------
+  let saveTimer = null;
+  let dirty = false;
+  const saveNow = async () => {
+    clearTimeout(saveTimer);
+    if (!dirty) return;
+    dirty = false;
+    const saved = await savePlan(plan);
+    plan.updatedAt = saved.updatedAt;
+  };
+  const scheduleSave = (delay = 400) => {
+    dirty = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, delay);
+  };
+  const unregister = registerFlusher(saveNow);
+
+  // ---------- Grundgerüst ----------
+  page.appendChild(html(`
+    <div class="field">
+      <label for="plan-name">Name des Plans</label>
+      <input id="plan-name" class="input plan-name-input" type="text" maxlength="100" autocomplete="off"
+        enterkeyhint="done" value="${esc(plan.name)}">
+    </div>`));
+  page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
+  const listEl = html('<ul class="plan-items" id="plan-items"></ul>');
+  page.appendChild(listEl);
+  page.appendChild(html(`
+    <div class="stack mt">
+      <button type="button" class="btn secondary block" data-action="add-item">${icons.plus}<span>Übung hinzufügen</span></button>
+    </div>`));
+  page.appendChild(html(`
+    <div class="stack mt-lg">
+      <p class="muted small" style="margin:0;text-align:center">Änderungen werden automatisch gespeichert. Reihenfolge über den Griff links ändern.</p>
+      <button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>
+    </div>`));
+
+  const nameInput = page.querySelector('#plan-name');
+  nameInput.addEventListener('input', () => {
+    plan.name = nameInput.value;
+    updateContext();
+    scheduleSave(600);
+  });
+  nameInput.addEventListener('blur', () => {
+    if (!nameInput.value.trim()) { nameInput.value = plan.name = 'Unbenannter Plan'; scheduleSave(0); }
+  });
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameInput.blur(); });
+
+  // ---------- Übungseinträge ----------
+  function itemHtml(item) {
+    const ex = exById.get(item.exerciseId);
+    const name = ex ? ex.name : 'Unbekannte Übung';
+    const rows = item.sets.map((s, i) => `
+      <div class="set-row" data-set-index="${i}">
+        <span class="set-no">${i + 1}</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-action="weight-minus" aria-label="Gewicht Satz ${i + 1} verringern">−</button>
+          <input class="num-input" data-field="weight" type="text" inputmode="decimal" autocomplete="off"
+            value="${esc(formatKg(s.weight))}" aria-label="Gewicht Satz ${i + 1} in kg">
+          <button type="button" class="step-btn" data-action="weight-plus" aria-label="Gewicht Satz ${i + 1} erhöhen">+</button>
+        </div>
+        <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+          value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
+      </div>`).join('');
+    return `
+      <li class="plan-item" data-sort-id="${esc(item.id)}" data-item-id="${esc(item.id)}">
+        <div class="plan-item-head">
+          <button type="button" class="drag-handle" aria-label="${esc(name)} verschieben">${icons.grip}</button>
+          <div class="grow">
+            <div class="title">${esc(name)}</div>
+            <div class="sub" data-summary>${esc(setsSummary(item.sets))}</div>
+          </div>
+          <button type="button" class="icon-btn danger" data-action="remove-item" aria-label="${esc(name)} aus dem Plan entfernen">${icons.trash}</button>
+        </div>
+        <div class="plan-item-body">
+          <div class="sets-count">
+            <span class="label">Sätze</span>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-action="sets-minus" aria-label="Satz entfernen">−</button>
+              <span class="value" data-sets-count>${item.sets.length}</span>
+              <button type="button" class="step-btn" data-action="sets-plus" aria-label="Satz hinzufügen">+</button>
+            </div>
+          </div>
+          <div class="sets-table">
+            <div class="set-head"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span></div>
+            ${rows}
+          </div>
+        </div>
+      </li>`;
+  }
+
+  function renderItems() {
+    listEl.innerHTML = plan.items.map(itemHtml).join('');
+    if (!plan.items.length) {
+      listEl.innerHTML = '<li class="empty" style="padding:24px 8px">Noch keine Übungen im Plan.</li>';
+    }
+  }
+  renderItems();
+
+  function rerenderItem(item) {
+    const old = listEl.querySelector(`[data-item-id="${CSS.escape(item.id)}"]`);
+    if (old) old.replaceWith(html(itemHtml(item)));
+  }
+
+  const findItem = (el) => {
+    const li = el.closest('[data-item-id]');
+    return li ? { li, item: plan.items.find(i => i.id === li.dataset.itemId) } : {};
+  };
+  const updateSummary = (li, item) => { li.querySelector('[data-summary]').textContent = setsSummary(item.sets); };
+
+  const noteItem = (item) => {
+    const ex = item && exById.get(item.exerciseId);
+    if (ex && ex.name !== lastItemName) { lastItemName = ex.name; updateContext(); }
+  };
+
+  listEl.addEventListener('focusin', (e) => { const { item } = findItem(e.target); noteItem(item); });
+
+  listEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const { li, item } = findItem(btn);
+    if (!item) return;
+    noteItem(item);
+    const action = btn.dataset.action;
+
+    if (action === 'remove-item') {
+      const ex = exById.get(item.exerciseId);
+      const ok = await confirmDialog({
+        title: 'Aus Plan entfernen?',
+        message: `„${ex ? ex.name : 'Übung'}“ wird aus diesem Plan entfernt. Die Übung selbst bleibt erhalten.`,
+        confirmLabel: 'Entfernen', danger: true,
+      });
+      if (!ok) return;
+      plan.items = plan.items.filter(i => i !== item);
+      renderItems();
+      updateContext();
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'sets-plus') {
+      const last = item.sets[item.sets.length - 1] || { weight: 0, reps: 10 };
+      item.sets.push({ weight: last.weight, reps: last.reps });
+      rerenderItem(item);
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'sets-minus') {
+      if (item.sets.length <= 1) { toast('Mindestens ein Satz'); return; }
+      item.sets.pop();
+      rerenderItem(item);
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'weight-plus' || action === 'weight-minus') {
+      const row = btn.closest('[data-set-index]');
+      const set = item.sets[Number(row.dataset.setIndex)];
+      const delta = action === 'weight-plus' ? WEIGHT_STEP : -WEIGHT_STEP;
+      set.weight = Math.max(0, Math.round((set.weight + delta) * 1000) / 1000);
+      row.querySelector('[data-field="weight"]').value = formatKg(set.weight);
+      updateSummary(li, item);
+      scheduleSave();
+    }
+  });
+
+  listEl.addEventListener('input', (e) => {
+    const input = e.target.closest('[data-field]');
+    if (!input) return;
+    const { li, item } = findItem(input);
+    const row = input.closest('[data-set-index]');
+    const set = item.sets[Number(row.dataset.setIndex)];
+    if (input.dataset.field === 'weight') {
+      const v = parseKg(input.value);
+      input.setAttribute('aria-invalid', v === null ? 'true' : 'false');
+      if (v === null) return;
+      set.weight = v;
+    } else {
+      const digits = input.value.replace(/\D/g, '').slice(0, 4);
+      if (digits !== input.value) input.value = digits;
+      set.reps = digits === '' ? 0 : Number(digits);
+    }
+    updateSummary(li, item);
+    scheduleSave();
+  });
+
+  // Beim Verlassen eines Feldes sauber formatieren
+  listEl.addEventListener('focusout', (e) => {
+    const input = e.target.closest('[data-field]');
+    if (!input) return;
+    const { item } = findItem(input);
+    if (!item) return;
+    const set = item.sets[Number(input.closest('[data-set-index]').dataset.setIndex)];
+    if (!set) return;
+    input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set.reps);
+    input.removeAttribute('aria-invalid');
+  });
+
+  // Komplettes Feld beim Antippen markieren, damit man direkt tippen kann
+  listEl.addEventListener('focus', (e) => {
+    if (e.target.matches('[data-field]')) setTimeout(() => e.target.select(), 0);
+  }, true);
+
+  const unsortable = makeSortable(listEl, {
+    handleSelector: '.drag-handle',
+    itemSelector: '.plan-item',
+    scrollContainer: document.getElementById('view'),
+    onEnd: (order) => {
+      const byId = new Map(plan.items.map(i => [i.id, i]));
+      plan.items = order.map(id => byId.get(id)).filter(Boolean);
+      scheduleSave(0);
+    },
+  });
+
+  // ---------- Übung hinzufügen ----------
+  page.querySelector('[data-action="add-item"]').addEventListener('click', () => openAddSheet());
+
+  function openAddSheet() {
+    const content = html(`
+      <div>
+        <div class="stack" style="margin-bottom:12px">
+          <button type="button" class="btn secondary block" data-action="create-exercise">${icons.plus}<span>Neue Übung anlegen</span></button>
+        </div>
+        ${exercises.length > 8 ? '<input class="input search" type="search" placeholder="Übung suchen" aria-label="Übung suchen" autocomplete="off">' : ''}
+        ${exercises.length
+          ? `<ul class="list">${exercises.map(ex => `
+              <li data-name="${esc(ex.name.toLocaleLowerCase('de'))}">
+                <button type="button" class="list-item" data-pick="${esc(ex.id)}">
+                  <div class="grow"><div class="title">${esc(ex.name)}</div></div>
+                  ${icons.plus.replace('<svg ', '<svg class="chevron" ')}
+                </button>
+              </li>`).join('')}</ul>`
+          : '<div class="empty">Noch keine Übungen vorhanden.</div>'}
+      </div>`);
+    const sheet = openSheet({ title: 'Übung hinzufügen', content });
+
+    const search = content.querySelector('.search');
+    search?.addEventListener('input', () => {
+      const q = search.value.trim().toLocaleLowerCase('de');
+      content.querySelectorAll('li[data-name]').forEach(li => { li.hidden = q && !li.dataset.name.includes(q); });
+    });
+
+    const addExercise = (exerciseId) => {
+      plan.items.push(newPlanItem(exerciseId));
+      sheet.close();
+      renderItems();
+      updateContext();
+      scheduleSave(0);
+      const last = listEl.lastElementChild;
+      last?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast(`${exById.get(exerciseId).name} hinzugefügt`);
+    };
+
+    content.addEventListener('click', async (e) => {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) { addExercise(pick.dataset.pick); return; }
+      if (e.target.closest('[data-action="create-exercise"]')) {
+        sheet.close();
+        const name = await promptDialog({ title: 'Neue Übung', label: 'Name', placeholder: 'z. B. Rudern am Kabel', confirmLabel: 'Anlegen' });
+        if (!name) return;
+        const ex = await saveExercise({ name, notes: '' });
+        exercises.push(ex);
+        exercises.sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+        exById.set(ex.id, ex);
+        plan.items.push(newPlanItem(ex.id));
+        renderItems();
+        updateContext();
+        scheduleSave(0);
+        toast(`${ex.name} angelegt und hinzugefügt`);
+      }
+    });
+  }
+
+  // ---------- Plan löschen ----------
+  page.querySelector('[data-action="delete-plan"]').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Plan löschen?',
+      message: `„${plan.name}“ wird endgültig gelöscht. Die Übungen bleiben erhalten.`,
+      confirmLabel: 'Plan löschen', danger: true,
+    });
+    if (!ok) return;
+    clearTimeout(saveTimer);
+    dirty = false;
+    unregister();
+    await del('plans', plan.id);
+    toast('Plan gelöscht');
+    navigate('#/plaene', { replace: true });
+  });
+
+  return async () => {
+    unsortable();
+    await saveNow();
+    unregister();
+  };
+}

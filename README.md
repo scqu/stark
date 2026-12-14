@@ -1,1 +1,186 @@
-# stark
+# Stark
+
+Persönliche Fitness-App als Progressive Web App (PWA) fürs iPhone. Läuft komplett offline, speichert alle Daten nur auf dem Gerät und braucht weder Login noch Server oder Mac.
+
+**Funktionen:** Übungen mit Notizen · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · automatischer Dark Mode.
+
+---
+
+## Inhalt
+
+1. [Anleitung: Vom Ordner zur App auf dem iPhone](#anleitung-vom-ordner-zur-app-auf-dem-iphone)
+2. [Daten sichern](#daten-sichern)
+3. [Vorschläge und Updates](#vorschläge-und-updates)
+4. [Projektaufbau](#projektaufbau)
+5. [Datenmodell](#datenmodell)
+6. [Selbsttest](#selbsttest)
+
+---
+
+## Anleitung: Vom Ordner zur App auf dem iPhone
+
+Du brauchst nur einen Browser (am PC oder am iPhone) und ein kostenloses GitHub-Konto. Ein Mac ist nicht nötig.
+
+### Schritt 1: GitHub-Account anlegen
+
+1. Öffne <https://github.com/signup>.
+2. Gib E-Mail-Adresse, Passwort und einen Benutzernamen ein (z. B. `julian-fit`). Der Benutzername taucht später in der Adresse deiner App auf.
+3. Bestätige deine E-Mail-Adresse über den Code, den GitHub dir schickt.
+
+> Hast du schon ein Konto, überspringe diesen Schritt.
+
+### Schritt 2: Repository erstellen
+
+Ein Repository („Repo“) ist ein Projektordner bei GitHub.
+
+1. Melde dich bei GitHub an und tippe oben rechts auf **+** → **New repository**.
+2. **Repository name:** `stark` (klein geschrieben, dann lautet die Adresse später `…/stark/`).
+3. Sichtbarkeit: **Public**. (GitHub Pages ist im kostenlosen Tarif nur für öffentliche Repositories verfügbar. Deine Trainingsdaten liegen trotzdem nur auf deinem iPhone, nicht bei GitHub.)
+4. Tippe auf **Create repository**.
+
+> Gibt es das Repository `stark` schon (z. B. weil Claude Code die Dateien dort hineingelegt hat), überspringe Schritt 2 und 3 und mach mit Schritt 4 weiter.
+
+### Schritt 3: Dateien hochladen
+
+Am einfachsten geht das an einem Windows- oder Linux-PC:
+
+1. Entpacke den Projektordner, falls du ihn als ZIP bekommen hast.
+2. Öffne dein Repository auf github.com und klicke auf **uploading an existing file** (oder **Add file** → **Upload files**).
+3. Öffne den Projektordner im Explorer, markiere **den gesamten Inhalt** (Strg + A) und ziehe ihn in das Browserfenster. Wichtig: den *Inhalt* des Ordners, nicht den Ordner selbst. Die Datei `index.html` muss direkt im Repository liegen, nicht in einem Unterordner.
+4. Warte, bis alle Dateien aufgelistet sind (inklusive der Ordner `css`, `js`, `icons`).
+5. Unten auf **Commit changes** klicken.
+
+Danach sollte dein Repository so aussehen:
+
+```
+css/  icons/  js/  tests/  index.html  manifest.json  sw.js  version.js  suggestions-done.json  README.md
+```
+
+### Schritt 4: GitHub Pages aktivieren
+
+1. Im Repository auf **Settings** (Zahnrad, oben) gehen.
+2. Links im Menü **Pages** wählen.
+3. Unter **Build and deployment** → **Source**: **Deploy from a branch**.
+4. Unter **Branch**: `main` und Ordner `/ (root)` auswählen, dann **Save**.
+5. Ein bis zwei Minuten warten und die Seite neu laden. Oben erscheint: *„Your site is live at https://DEIN-NAME.github.io/stark/“*.
+
+### Schritt 5: In Safari öffnen
+
+1. Öffne auf dem iPhone **Safari** (nicht Chrome, nur Safari kann Web-Apps auf den Home-Bildschirm legen).
+2. Gib die Adresse ein: `https://DEIN-NAME.github.io/stark/`
+3. Die App „Stark“ erscheint. Warte ein paar Sekunden, damit sie sich vollständig für den Offline-Betrieb speichern kann.
+
+### Schritt 6: Zum Home-Bildschirm hinzufügen
+
+1. In Safari auf das **Teilen-Symbol** tippen (Quadrat mit Pfeil nach oben).
+2. Nach unten scrollen und **Zum Home-Bildschirm** wählen.
+3. Name „Stark“ bestätigen und auf **Hinzufügen** tippen.
+4. Ab jetzt die App **immer über das Symbol auf dem Home-Bildschirm** öffnen.
+
+> **Wichtig:** Auf dem iPhone hat die App auf dem Home-Bildschirm einen *eigenen* Datenspeicher, getrennt vom Safari-Tab. Was du im Safari-Tab eingibst, siehst du in der Home-Bildschirm-App nicht (und umgekehrt). Nutze deshalb nur die App vom Home-Bildschirm.
+
+### Schritt 7: Offline-Betrieb testen
+
+1. Öffne Stark einmal vom Home-Bildschirm, solange du online bist, und lege eine Testübung an.
+2. Schließe die App ganz (vom unteren Rand nach oben wischen und die App wegschieben).
+3. Schalte den **Flugmodus** ein.
+4. Öffne Stark erneut vom Home-Bildschirm. Die App muss normal starten und deine Testübung zeigen.
+5. Unter **Einstellungen → App** sollte bei „Offline bereit“ **ja** stehen.
+6. Flugmodus wieder ausschalten.
+
+---
+
+## Daten sichern
+
+Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst oder Safari-Daten entfernst, sind sie weg. Deshalb:
+
+- **Einstellungen → Exportieren** erstellt eine Datei `stark-backup-JJJJ-MM-TT.json` mit allen Übungen, Plänen und Vorschlägen und öffnet das iOS-Teilen-Menü. Wähle z. B. **In Dateien sichern** → iCloud Drive.
+- **Einstellungen → Importieren** liest so eine Datei wieder ein. Die Datei wird vorher geprüft. Du entscheidest dann, ob deine bestehenden Daten **ersetzt** oder mit dem Backup **zusammengeführt** werden.
+- Ist das letzte Backup länger als **14 Tage** her, zeigt die App auf dem Start- und Einstellungsbildschirm einen Hinweis.
+- Beim Start bittet die App das System um dauerhaften Speicher (`navigator.storage.persist()`). Den Status siehst du unter **Einstellungen → App**.
+
+---
+
+## Vorschläge und Updates
+
+### Vorschläge sammeln
+
+Oben rechts auf jedem Bildschirm ist eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
+
+### Vorschläge umsetzen lassen
+
+1. **Einstellungen → Vorschläge → Prompt kopieren.** Das erzeugt einen fertigen Auftrag für Claude Code mit allen offenen Vorschlägen.
+2. Den Text in Claude Code einfügen (mit diesem Repository verbunden).
+3. Claude setzt die Änderungen um, trägt die IDs der erledigten Vorschläge in `suggestions-done.json` ein und erhöht die Versionsnummer.
+4. Die geänderten Dateien landen im Repository (bei Claude Code über einen Pull Request, den du auf GitHub mit **Merge** übernimmst).
+
+### So kommt das Update aufs iPhone
+
+- Die Versionsnummer steht in **`version.js`** (`self.APP_VERSION`) **und** in **`sw.js`** (`SW_VERSION`). Beide müssen gleich sein.
+- Sobald du die App online öffnest, prüft der Service Worker, ob es eine neue Version gibt. Wenn ja, lädt er alle Dateien neu, übernimmt sie automatisch und die App lädt sich einmal neu. Unten erscheint „Aktualisiert auf Version …“.
+- Gleichzeitig liest die App `suggestions-done.json` und markiert die dort genannten Vorschläge als **erledigt**.
+- GitHub Pages braucht nach einem Commit meist 1–2 Minuten, bis die neue Version online ist.
+
+Änderst du Dateien von Hand: Versionsnummer in beiden Dateien erhöhen (z. B. `1.0.0` → `1.0.1`) und neue Dateien in die Liste `ASSETS` in `sw.js` eintragen.
+
+---
+
+## Projektaufbau
+
+Reines HTML, CSS und JavaScript (ES Modules). Kein Build-Schritt, keine Frameworks, keine externen Abhängigkeiten. Alle Pfade sind relativ, deshalb funktioniert die App in jedem Unterordner (z. B. `/stark/`).
+
+| Datei / Ordner | Zweck |
+| --- | --- |
+| `index.html` | Grundgerüst, Kopfzeile, Tab-Leiste, iOS-Meta-Tags |
+| `version.js` | Versionsnummer der App |
+| `sw.js` | Service Worker: Offline-Cache und Updates |
+| `manifest.json` | Name, Icons, Standalone-Modus |
+| `suggestions-done.json` | IDs erledigter Vorschläge |
+| `css/app.css` | Design (hell/dunkel, Safe Areas, 44-px-Touch-Ziele) |
+| `js/app.js` | Start, Router, Service-Worker-Registrierung |
+| `js/core.js` | Gemeinsamer Zustand (Kontext für Vorschläge, Navigation) |
+| `js/db.js` | IndexedDB und Datenmodell |
+| `js/ui.js` | Dialoge, Bottom-Sheets, Toasts, Formatierung |
+| `js/sortable.js` | Drag & Drop für Maus und Touch |
+| `js/backup.js` | Export, Import mit Prüfung, Backup-Erinnerung |
+| `js/suggestions.js` | Vorschläge erfassen, Prompt erzeugen, Erledigte abgleichen |
+| `js/views/*.js` | Die einzelnen Bildschirme |
+| `icons/` | App-Icons (SVG und PNG) |
+| `tests/selbsttest.js` | Automatischer Selbsttest (nur für Entwicklung) |
+
+Lokal ausprobieren (am PC, optional): im Ordner über dem Projekt `python -m http.server 8080` starten und `http://localhost:8080/stark/` öffnen.
+
+---
+
+## Datenmodell
+
+IndexedDB-Datenbank `stark`, Schema-Version 1:
+
+| Store | Inhalt |
+| --- | --- |
+| `exercises` | `{ id, name, notes, createdAt, updatedAt }` |
+| `plans` | `{ id, name, items: [{ id, exerciseId, sets: [{ weight, reps }] }], createdAt, updatedAt }` – `weight` in kg (Dezimalzahl), `reps` ganzzahlig. Das sind Sollwerte. |
+| `suggestions` | `{ id, createdAt, context: { screen, route, details }, text, status: 'open' \| 'done', doneAt }` |
+| `meta` | Schlüssel/Wert, z. B. `lastBackupAt`, `firstUseAt` |
+| `workouts` | **Vorbereitet für das spätere Trainingsprotokoll**, noch ungenutzt: `{ id, date, planId, entries: [{ planItemId, exerciseId, sets: [{ weight, reps, done }] }] }` mit Indizes auf `date` und `planId` |
+
+Jeder Planeintrag hat eine eigene stabile `id`. Dadurch kann das Protokoll später die tatsächlichen Werte pro Satz und Datum dem Sollwert zuordnen, auch wenn dieselbe Übung mehrfach im Plan steht. Übungen und Pläne müssen dafür nicht umgebaut werden. Der Store existiert schon, also ist auch keine Datenbank-Migration nötig. Er ist im Export bereits enthalten.
+
+---
+
+## Selbsttest
+
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (33 Prüfungen):
+
+- **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
+- **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
+- **Löschwarnung:** Warnung nennt den betroffenen Plan, Abbrechen ändert nichts, Löschen entfernt die Übung auch aus dem Plan
+- außerdem Drag & Drop (Maus und Touch), Sollwerte, Vorschläge mit Kontext, Prompt kopieren, `suggestions-done.json`, automatisches Update, Backup-Erinnerung
+
+Aufruf (Node.js und Playwright nötig):
+
+```
+node tests/selbsttest.js
+```
+
+Ein echter Test auf dem iPhone ersetzt das nicht. Siehe dazu [Schritt 7](#schritt-7-offline-betrieb-testen).
