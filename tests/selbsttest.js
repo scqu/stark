@@ -315,6 +315,25 @@ async function touchDrag(page, client, fromSel, toY) {
     const dl = JSON.parse(fs.readFileSync(dlPath, 'utf8'));
     check('Export-Fallback als Download', dl.data.plans[0].name === 'Push A', download.suggestedFilename());
 
+    // Teil-Backup: nur ausgewählte Datenarten
+    await page.uncheck('[data-backup-types] [data-type=suggestions]');
+    await page.uncheck('[data-backup-types] [data-type=workouts]');
+    const exLocked = await page.isDisabled('[data-backup-types] [data-type=exercises]') && await page.isChecked('[data-backup-types] [data-type=exercises]');
+    await page.waitForTimeout(300);
+    const [dlPart] = await Promise.all([page.waitForEvent('download'), page.click('[data-action=export]')]);
+    const part = JSON.parse(fs.readFileSync(await dlPart.path(), 'utf8'));
+    const partText = JSON.stringify(part);
+    check('Teil-Backup: Auswahl der Datenarten (Pläne brauchen Übungen)', exLocked && dlPart.suggestedFilename().endsWith('-uebungen-plaene.json') &&
+      JSON.stringify(part.include) === '["exercises","plans"]' && !part.data.suggestions && !part.data.workouts && part.data.plans.length === 1, dlPart.suggestedFilename());
+    await page.uncheck('[data-backup-types] [data-type=plans]');
+    const exFree = !(await page.isDisabled('[data-backup-types] [data-type=exercises]'));
+    await page.uncheck('[data-backup-types] [data-type=exercises]');
+    check('Teil-Backup: ohne Auswahl kein Export', exFree && await page.isDisabled('[data-action=export]'));
+    for (const k of ['exercises', 'plans', 'workouts', 'suggestions']) await page.check(`[data-backup-types] [data-type=${k}]`);
+    await page.waitForTimeout(300);
+    const typesMeta = await idb(page, async (all) => (await all('meta')).find(m => m.key === 'backupTypes'));
+    check('Auswahl wird gemerkt', typesMeta && typesMeta.value.length === 4);
+
     // ---------- Import in frische App ----------
     const ctx2 = await browser.newContext({ ...device });
     const p2 = await ctx2.newPage();
@@ -348,6 +367,16 @@ async function touchDrag(page, client, fromSel, toY) {
     await p2.waitForTimeout(500);
     const merged = await idb(p2, async (all) => (await all('exercises')).map(e => e.name).sort());
     check('Import „Zusammenführen“ behält bestehende Daten', JSON.stringify(merged) === JSON.stringify(['Bankdrücken', 'Zusatzübung']));
+    await p2.goto(BASE + '#/start');
+    await p2.goto(BASE + '#/einstellungen');
+    await p2.waitForSelector('[data-action=import]');
+    await p2.setInputFiles('[data-import-input]', { name: 'teil.json', mimeType: 'application/json', buffer: Buffer.from(partText) });
+    await p2.waitForSelector('.dialog');
+    const qPart = await p2.textContent('.dialog');
+    await p2.click('.dialog button:has-text("Bestehende Daten ersetzen")');
+    await p2.waitForTimeout(500);
+    const afterPart = await idb(p2, async (all) => ({ ex: (await all('exercises')).map(e => e.name), sg: (await all('suggestions')).length }));
+    check('Teil-Backup ersetzt nur enthaltene Datenarten', qPart.includes('Teil-Backup') && JSON.stringify(afterPart.ex) === '["Bankdrücken"]' && afterPart.sg === 1, JSON.stringify(afterPart));
     await ctx2.close();
 
     // ---------- Offline ----------
@@ -574,6 +603,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('[data-week-goal]');
     check('Start: Wochenziel 1 von 4 mit Balken und Serie', (await page.textContent('[data-week-goal]')).includes('1 von 4 Trainings') && !!(await page.$('[data-week-goal] [data-streak]')) &&
       (await page.getAttribute('[data-week-goal] .progress-fill', 'style')).includes('25%'));
+    check('Start: Wochenziel öffnet die Pläne', (await page.getAttribute('[data-week-goal]', 'href')) === '#/plaene');
     check('Start: letztes Training antippbar', (await page.getAttribute('[data-last-workout]', 'href')) === '#/verlauf/' + wo.id && (await page.textContent('[data-last-workout]')).includes('Push A'));
     const bd = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
     await page.goto(BASE + '#/uebungen/' + bd.id);

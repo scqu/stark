@@ -1,9 +1,9 @@
 // Einstellungen: Vorschläge (erster Punkt), Datensicherung (Export/Import), App-Infos.
 
 import { setContext, setTitle, rerender, APP_VERSION, checkForUpdate, isDebug, setDebug } from '../core.js';
-import { listSuggestions, get, del, getMeta, put } from '../db.js';
+import { listSuggestions, get, del, getMeta, setMeta, put } from '../db.js';
 import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, copyText, formatDate, plural } from '../ui.js';
-import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
+import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport, BACKUP_TYPES, ALL_TYPES, normalizeTypes } from '../backup.js';
 import { buildPrompt, describeContext, syncDoneSuggestions } from '../suggestions.js';
 import { getRestSeconds, setRestSeconds, formatDuration } from '../workout.js';
 import { reminderNotice } from './common.js';
@@ -14,9 +14,10 @@ export async function renderSettings(page) {
   setTitle('Einstellungen');
   setContext('Einstellungen');
 
-  const [suggestions, lastBackupAt, notice] = await Promise.all([
-    listSuggestions(), getMeta('lastBackupAt'), reminderNotice(),
+  const [suggestions, lastBackupAt, notice, savedTypes] = await Promise.all([
+    listSuggestions(), getMeta('lastBackupAt'), reminderNotice(), getMeta('backupTypes'),
   ]);
+  let types = normalizeTypes(Array.isArray(savedTypes) && savedTypes.length ? savedTypes : ALL_TYPES);
   const openCount = suggestions.filter(s => s.status === 'open').length;
 
   if (notice) { notice.removeAttribute('href'); page.appendChild(notice); }
@@ -42,6 +43,15 @@ export async function renderSettings(page) {
         Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. in iCloud Drive.
         <br>Letztes Backup: <strong data-last-backup>${lastBackupAt ? esc(formatDate(lastBackupAt)) : 'noch nie'}</strong>
       </p>
+      <fieldset class="backup-types" data-backup-types>
+        <legend class="label">Was sichern?</legend>
+        ${BACKUP_TYPES.map(t => `
+          <label class="check-row">
+            <input type="checkbox" data-type="${t.key}" ${types.includes(t.key) ? 'checked' : ''}>
+            <span>${esc(t.label)}</span>
+            ${t.key === 'exercises' ? '<span class="muted small" data-ex-hint hidden>nötig für Pläne</span>' : ''}
+          </label>`).join('')}
+      </fieldset>
       <div class="stack">
         <button type="button" class="btn block" data-action="export">${icons.share}<span>Exportieren</span></button>
         <button type="button" class="btn block secondary" data-action="import">${icons.upload}<span>Importieren</span></button>
@@ -52,18 +62,41 @@ export async function renderSettings(page) {
 
   // Export-Datei vorbereiten, damit das Teilen-Menü direkt im Klick geöffnet werden kann
   let prepared = null;
-  const prepare = async () => { prepared = backupToFile(await buildBackup()); };
+  const prepare = async () => { prepared = types.length ? backupToFile(await buildBackup(types)) : null; };
   await prepare();
+
+  // Auswahl der Datenarten (wird gemerkt). Pläne brauchen ihre Übungen.
+  const typeBox = backupCard.querySelector('[data-backup-types]');
+  const exportBtn = backupCard.querySelector('[data-action="export"]');
+  const syncTypeUi = () => {
+    const exBox = typeBox.querySelector('[data-type="exercises"]');
+    const needEx = types.includes('plans');
+    exBox.checked = types.includes('exercises');
+    exBox.disabled = needEx;
+    typeBox.querySelector('[data-ex-hint]').hidden = !needEx;
+    exportBtn.disabled = !types.length;
+    exportBtn.querySelector('span').textContent = types.length === ALL_TYPES.length ? 'Exportieren' : 'Auswahl exportieren';
+  };
+  syncTypeUi();
+  typeBox.addEventListener('change', async () => {
+    types = normalizeTypes([...typeBox.querySelectorAll('[data-type]:checked')].map(el => el.dataset.type));
+    syncTypeUi();
+    prepared = null;
+    await setMeta('backupTypes', types);
+    await prepare();
+  });
   // Neue Vorschläge (über die Glühbirne) sollen im Export enthalten sein
   const onChange = () => { prepare(); };
   window.addEventListener('stark:data-changed', onChange);
 
-  backupCard.querySelector('[data-action="export"]').addEventListener('click', async () => {
-    const file = prepared || backupToFile(await buildBackup());
+  exportBtn.addEventListener('click', async () => {
+    if (!types.length) return;
+    const full = types.length === ALL_TYPES.length;
+    const file = prepared || backupToFile(await buildBackup(types));
     const result = await deliverFile(file);
     if (result === 'cancelled') return;
-    await markBackupDone();
-    toast(result === 'shared' ? 'Backup geteilt' : 'Backup heruntergeladen');
+    if (full) await markBackupDone(); // Erinnerung nur durch ein vollständiges Backup zurücksetzen
+    toast(`${full ? 'Backup' : 'Teil-Backup'} ${result === 'shared' ? 'geteilt' : 'heruntergeladen'}`);
     rerender();
   });
 
@@ -80,15 +113,19 @@ export async function renderSettings(page) {
       await choiceDialog({ title: 'Import nicht möglich', message: err.message, buttons: [{ label: 'OK', value: true }] });
       return;
     }
-    const { data, warnings } = result;
-    const summary = [
-      plural(data.exercises.length, 'Übung', 'Übungen'),
-      plural(data.plans.length, 'Trainingsplan', 'Trainingspläne'),
-      plural(data.suggestions.length, 'Vorschlag', 'Vorschläge'),
-    ].join(', ');
+    const { data, include, warnings } = result;
+    const counts = {
+      exercises: plural(data.exercises.length, 'Übung', 'Übungen'),
+      plans: plural(data.plans.length, 'Trainingsplan', 'Trainingspläne'),
+      workouts: plural(data.workouts.length, 'Training', 'Trainings'),
+      suggestions: plural(data.suggestions.length, 'Vorschlag', 'Vorschläge'),
+    };
+    const summary = include.map(k => counts[k]).join(', ');
+    const partialNote = include.length < ALL_TYPES.length
+      ? `\n\nTeil-Backup: Nur diese Datenarten werden ersetzt oder ergänzt, alles andere bleibt unverändert.` : '';
     const mode = await choiceDialog({
       title: 'Backup importieren?',
-      message: `Die Datei enthält ${summary}.${warnings.length ? '\n\n' + warnings.join('\n') : ''}\n\nSollen deine bestehenden Daten ersetzt werden?`,
+      message: `Die Datei enthält ${summary}.${partialNote}${warnings.length ? '\n\n' + warnings.join('\n') : ''}\n\nSollen deine bestehenden Daten ersetzt werden?`,
       buttons: [
         { label: 'Bestehende Daten ersetzen', value: 'replace', style: 'danger' },
         { label: 'Zusammenführen', value: 'merge', style: 'primary' },
@@ -97,7 +134,7 @@ export async function renderSettings(page) {
     });
     if (!mode) return;
     try {
-      await applyImport(data, mode);
+      await applyImport(data, mode, include);
     } catch (err) {
       console.error(err);
       toast('Import fehlgeschlagen');

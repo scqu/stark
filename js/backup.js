@@ -7,26 +7,47 @@ export const BACKUP_FORMAT = 'stark-backup';
 export const BACKUP_FORMAT_VERSION = 1;
 export const REMINDER_DAYS = 14;
 
-/** Baut den Inhalt der Backup-Datei. */
-export async function buildBackup() {
-  const data = await exportAll();
+/** Datenarten, die einzeln gesichert werden können (Reihenfolge = Anzeige). */
+export const BACKUP_TYPES = [
+  { key: 'exercises', label: 'Übungen', slug: 'uebungen' },
+  { key: 'plans', label: 'Trainingspläne', slug: 'plaene' },
+  { key: 'workouts', label: 'Trainings (Verlauf)', slug: 'trainings' },
+  { key: 'suggestions', label: 'Vorschläge', slug: 'vorschlaege' },
+];
+export const ALL_TYPES = BACKUP_TYPES.map(t => t.key);
+
+/** Pläne brauchen ihre Übungen, sonst gehen Planeinträge beim Import verloren. */
+export function normalizeTypes(types) {
+  const set = new Set((types || ALL_TYPES).filter(k => ALL_TYPES.includes(k)));
+  if (set.has('plans')) set.add('exercises');
+  return ALL_TYPES.filter(k => set.has(k));
+}
+
+/** Baut den Inhalt der Backup-Datei (optional nur ausgewählte Datenarten). */
+export async function buildBackup(types = ALL_TYPES) {
+  const include = normalizeTypes(types);
+  const all = await exportAll();
+  const data = {};
+  for (const k of include) data[k] = all[k];
   return {
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION,
     appVersion: APP_VERSION,
     exportedAt: now(),
+    include,
     data,
   };
 }
 
-export function backupFileName(date = new Date()) {
+export function backupFileName(date = new Date(), include = ALL_TYPES) {
   const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return `stark-backup-${d}.json`;
+  const part = include.length === ALL_TYPES.length ? '' : '-' + BACKUP_TYPES.filter(t => include.includes(t.key)).map(t => t.slug).join('-');
+  return `stark-backup-${d}${part}.json`;
 }
 
 export function backupToFile(backup) {
   const json = JSON.stringify(backup, null, 2);
-  return new File([json], backupFileName(), { type: 'application/json' });
+  return new File([json], backupFileName(new Date(), backup.include || ALL_TYPES), { type: 'application/json' });
 }
 
 /**
@@ -76,9 +97,15 @@ export function validateBackup(raw) {
   if (!isNum(raw.formatVersion) || raw.formatVersion > BACKUP_FORMAT_VERSION) {
     throw new Error('Das Backup stammt aus einer neueren App-Version. Bitte zuerst die App aktualisieren.');
   }
-  const d = raw.data;
-  if (!isObj(d)) throw new Error('Im Backup fehlen die Daten.');
+  const src = raw.data;
+  if (!isObj(src)) throw new Error('Im Backup fehlen die Daten.');
+  // Teil-Backup: „include“ nennt die enthaltenen Datenarten; ältere Backups enthalten alle.
+  const partial = Array.isArray(raw.include);
+  const include = partial ? normalizeTypes(raw.include) : ALL_TYPES;
+  if (!include.length) throw new Error('Das Backup enthält keine Daten.');
+  const d = { ...src };
   for (const key of ['exercises', 'plans', 'suggestions']) {
+    if (partial && !include.includes(key)) { d[key] = []; continue; }
     if (!Array.isArray(d[key])) throw new Error(`Im Backup fehlt die Liste „${key}“.`);
   }
   const warnings = [];
@@ -140,7 +167,7 @@ export function validateBackup(raw) {
   // Trainingsprotokoll (für später): unverändert übernehmen, falls vorhanden.
   const workouts = Array.isArray(d.workouts) ? d.workouts.filter(w => isObj(w) && isStr(w.id)) : [];
 
-  return { data: { exercises, plans, suggestions, workouts }, warnings };
+  return { data: { exercises, plans, suggestions, workouts }, include, warnings };
 }
 
 export async function readBackupFile(file) {
@@ -151,8 +178,9 @@ export async function readBackupFile(file) {
   return validateBackup(raw);
 }
 
-export async function applyImport(data, mode) {
-  await importAll(data, mode);
+/** Ersetzen betrifft nur die Datenarten, die im Backup enthalten sind. */
+export async function applyImport(data, mode, include = ALL_TYPES) {
+  await importAll(data, mode, include);
 }
 
 // ---------- Erinnerung ----------
