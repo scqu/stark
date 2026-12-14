@@ -190,7 +190,7 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 
 - **Play-Button** bei jedem Plan in der Planliste. Es gibt immer nur ein aktives Training. Läuft schon eins, erscheint nur ein Hinweis.
 - Das Training ist eine **Kopie** des Plans. Änderungen am Plan während des Trainings wirken sich nicht aus.
-- Gewicht und Wiederholungen sind mit den Sollwerten vorausgefüllt. Anpassen und Satz **abhaken**. Übungen und Sätze lassen sich hinzufügen, entfernen und per Drag & Drop umsortieren.
+- Gewicht und Wiederholungen sind mit den Sollwerten vorausgefüllt, beide mit Plus/Minus anpassbar. Satz **abhaken**. Eine Fortschrittsleiste oben zeigt, wie viele Sätze erledigt sind. Übungen lassen sich einklappen. Übungen und Sätze lassen sich hinzufügen, entfernen und per Drag & Drop umsortieren.
 - Eine **Stoppuhr** läuft ab Start, auch wenn die App geschlossen ist. Ein **Banner über der Tab-Leiste** führt zurück zum Training.
 - Alles wird bei jeder Änderung gespeichert. Es gibt kein Verwerfen, nur **Training beenden**.
 - Beim Beenden werden die **abgehakten Werte als neue Sollwerte** in den Plan übernommen (nur Gewicht und Wiederholungen, der Aufbau des Plans bleibt). Nicht abgehakte Sätze bleiben unverändert und stehen im Verlauf als „nicht gemacht“.
@@ -200,7 +200,7 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (49 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (53 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“

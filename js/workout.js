@@ -5,7 +5,7 @@
 //   planId, planName,                 // Kopie zum Startzeitpunkt (Plan kann später geändert/gelöscht werden)
 //   date (JJJJ-MM-TT), startedAt, finishedAt, updatedAt,
 //   entries: [ {
-//     id, planItemId (null bei im Training hinzugefügten Übungen), exerciseId, exerciseName,
+//     id, planItemId (null bei im Training hinzugefügten Übungen), exerciseId, exerciseName, collapsed (nur Anzeige),
 //     sets: [ { weight, reps, done, targetWeight, targetReps } ]
 //   } ]
 // }

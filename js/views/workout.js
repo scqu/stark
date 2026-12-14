@@ -54,19 +54,33 @@ export async function renderWorkout(page) {
 
   // ---------- Kopf: Plan, Stoppuhr, Fortschritt ----------
   const head = html(`
-    <div class="card workout-head">
-      <div class="grow">
-        <div class="label">Training</div>
-        <div class="workout-plan">${esc(workout.planName)}</div>
-        <div class="sub" data-progress></div>
+    <div class="workout-sticky">
+      <div class="card workout-head">
+        <div class="grow">
+          <div class="label">Training</div>
+          <div class="workout-plan">${esc(workout.planName)}</div>
+          <div class="progress" role="progressbar" aria-label="Erledigte Sätze" aria-valuemin="0" data-progressbar>
+            <div class="progress-track"><div class="progress-fill" data-progress-fill></div></div>
+            <div class="progress-label"><span data-progress></span><span class="pct" data-progress-pct></span></div>
+          </div>
+        </div>
+        <div class="workout-timer" data-timer aria-label="Trainingsdauer">${formatDuration(elapsed(workout))}</div>
       </div>
-      <div class="workout-timer" data-timer aria-label="Trainingsdauer">${formatDuration(elapsed(workout))}</div>
     </div>`);
   page.appendChild(head);
   const timerEl = head.querySelector('[data-timer]');
   const progressEl = head.querySelector('[data-progress]');
   const tick = setInterval(() => { timerEl.textContent = formatDuration(elapsed(workout)); }, 1000);
-  function updateProgress() { progressEl.textContent = `${countDone(workout)} von ${plural(countSets(workout), 'Satz', 'Sätzen')} erledigt`; }
+  function updateProgress() {
+    const done = countDone(workout), total = countSets(workout);
+    const pct = total ? Math.round(done / total * 100) : 0;
+    progressEl.textContent = `${done} von ${plural(total, 'Satz', 'Sätzen')} erledigt`;
+    head.querySelector('[data-progress-pct]').textContent = `${pct} %`;
+    head.querySelector('[data-progress-fill]').style.width = pct + '%';
+    const bar = head.querySelector('[data-progressbar]');
+    bar.setAttribute('aria-valuemax', String(total));
+    bar.setAttribute('aria-valuenow', String(done));
+  }
   updateProgress();
 
   page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
@@ -92,19 +106,27 @@ export async function renderWorkout(page) {
             value="${esc(formatKg(s.weight))}" aria-label="Gewicht Satz ${i + 1} in kg">
           <button type="button" class="step-btn" data-action="weight-plus" aria-label="Gewicht Satz ${i + 1} erhöhen">+</button>
         </div>
-        <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-          value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
+        <div class="stepper">
+          <button type="button" class="step-btn" data-action="reps-minus" aria-label="Wiederholungen Satz ${i + 1} verringern">−</button>
+          <input class="num-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+            value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
+          <button type="button" class="step-btn" data-action="reps-plus" aria-label="Wiederholungen Satz ${i + 1} erhöhen">+</button>
+        </div>
         <button type="button" class="check-btn" data-action="toggle-done" aria-pressed="${s.done}"
           aria-label="Satz ${i + 1} ${s.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>
       </div>`).join('');
     return `
-      <li class="plan-item" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
+      <li class="plan-item ${entry.collapsed ? 'collapsed' : ''}" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
         <div class="plan-item-head">
           <button type="button" class="drag-handle" aria-label="${esc(entry.exerciseName)} verschieben">${icons.grip}</button>
-          <div class="grow">
-            <div class="title">${esc(entry.exerciseName)}</div>
-            <div class="sub" data-summary>${esc(entrySummary(entry))}</div>
-          </div>
+          <button type="button" class="collapse-btn" data-action="toggle-collapse" aria-expanded="${!entry.collapsed}"
+            aria-label="${esc(entry.exerciseName)} ein- oder ausklappen">
+            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            <span class="grow">
+              <span class="title" style="display:block">${esc(entry.exerciseName)}</span>
+              <span class="sub" style="display:block" data-summary>${esc(entrySummary(entry))}</span>
+            </span>
+          </button>
           <button type="button" class="icon-btn danger" data-action="remove-entry" aria-label="${esc(entry.exerciseName)} aus dem Training entfernen">${icons.trash}</button>
         </div>
         <div class="plan-item-body">
@@ -152,6 +174,21 @@ export async function renderWorkout(page) {
     if (!entry) return;
     const action = btn.dataset.action;
 
+    if (action === 'toggle-collapse') {
+      entry.collapsed = !entry.collapsed;
+      li.classList.toggle('collapsed', entry.collapsed);
+      btn.setAttribute('aria-expanded', String(!entry.collapsed));
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'reps-plus' || action === 'reps-minus') {
+      const { row, set } = setOf(entry, btn);
+      if (!set) return;
+      set.reps = Math.max(0, set.reps + (action === 'reps-plus' ? 1 : -1));
+      row.querySelector('[data-field="reps"]').value = String(set.reps);
+      scheduleSave();
+      return;
+    }
     if (action === 'toggle-done') {
       const { row, set } = setOf(entry, btn);
       if (!set) return;
