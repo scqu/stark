@@ -12,6 +12,7 @@
   --text: #000000;
   --text-2: #3a3a3c;
   --border: #dcdce0;
+  --hairline: #ededf0;
   --danger: #d92d20;
   --danger-soft: #fdecea;
   --success: #1f9d55;
@@ -74,11 +75,9 @@ svg { display: block; }
   align-items: center;
   padding: var(--safe-top) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
   min-height: calc(var(--topbar-h) + var(--safe-top));
-  background: var(--bg); /* Fallback für iOS < 16.2 */
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
-  backdrop-filter: saturate(180%) blur(16px);
-  border-bottom: 1px solid var(--border);
+  /* Reines Weiß ohne Transparenz/Blur, damit die Leiste auf dem iPhone nicht grau wirkt */
+  background: #ffffff;
+  border-bottom: 1px solid var(--hairline);
   z-index: 10;
 }
 
@@ -128,11 +127,8 @@ svg { display: block; }
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  background: var(--surface); /* Fallback für iOS < 16.2 */
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
-  backdrop-filter: saturate(180%) blur(16px);
-  border-top: 1px solid var(--border);
+  background: #ffffff;
+  border-top: 1px solid var(--hairline);
   z-index: 10;
 }
 
@@ -465,6 +461,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .list-row { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
 .list > .list-row:last-child { border-bottom: 0; }
 .list-row > .list-item { flex: 1; min-width: 0; border-bottom: 0; padding-left: 4px; }
+#plan-list .list-item .grow { text-align: center; }
 .play-btn {
   flex: none;
   display: inline-flex; align-items: center; justify-content: center;
@@ -488,7 +485,12 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .workout-head .sub { color: var(--text-2); font-size: 14px; }
 .workout-timer { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 
-.set-row.workout-set, .set-head.workout-set { grid-template-columns: 30px minmax(0, 1fr) 60px 44px; gap: 6px; }
+.set-row.workout-set, .set-head.workout-set { grid-template-columns: 20px minmax(0, 1.15fr) minmax(0, 1fr) 44px; gap: 5px; }
+.workout-set .stepper { width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; }
+.workout-set .stepper .step-btn { width: 34px; font-size: 20px; }
+.workout-set .stepper .num-input { padding: 0; }
+.set-row.done .num-input { background: var(--accent-soft); }
+.plan-item-body { padding-left: 10px; padding-right: 10px; }
 .check-btn {
   width: 44px; height: 44px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -499,6 +501,30 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .check-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .set-row.done .check-btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .set-row.done .num-input, .set-row.done .reps-input { background: var(--accent-soft); }
+
+/* Übungen im Training einklappen */
+.collapse-btn {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 6px 0;
+  border: 0; background: transparent; text-align: left; cursor: pointer;
+}
+.collapse-btn .grow { flex: 1; min-width: 0; }
+.collapse-btn .chev { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.plan-item.collapsed .collapse-btn .chev { transform: rotate(-90deg); }
+.plan-item.collapsed .plan-item-body { display: none; }
+
+/* Fortschrittsleiste oben im Training */
+.workout-sticky {
+  position: sticky; top: -16px; z-index: 5;
+  margin: -16px -16px 0; padding: 16px 16px 8px;
+  background: var(--bg);
+}
+.progress { margin-top: 10px; }
+.progress-track { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.progress-fill { height: 100%; width: 0; border-radius: 5px; background: var(--accent); transition: width .25s ease; }
+.progress-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-top: 4px; }
+.progress-label .pct { color: var(--accent); }
 
 /* Banner über der Tab-Leiste */
 .workout-banner {

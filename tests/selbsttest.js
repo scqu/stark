@@ -313,6 +313,12 @@ async function touchDrag(page, client, fromSel, toY) {
     await e1.nth(0).locator('[data-action=toggle-done]').click();
     await e1.nth(1).locator('[data-field=weight]').fill('65');
     await e1.nth(1).locator('[data-action=toggle-done]').click();
+    await e1.nth(2).locator('[data-action=reps-plus]').click();
+    check('Plus/Minus bei Wiederholungen im Training', (await e1.nth(2).locator('[data-field=reps]').inputValue()) === '11');
+    const pct = (await page.textContent('[data-progress-pct]')).trim();
+    check('Fortschrittsleiste zeigt erledigte Sätze', pct === '29 %' && (await page.textContent('[data-progress]')).includes('2 von 7'), pct);
+    await page.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
+    check('Übung im Training einklappbar', await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed') && getComputedStyle(el.querySelector('.plan-item-body')).display === 'none'));
     await page.click('[data-action=add-entry]');
     await page.click('.sheet [data-action=create-exercise]');
     await page.fill('#prompt-input', 'Seitheben');
@@ -338,6 +344,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.click('#workout-banner');
     await page.waitForSelector('#workout-entries');
     const r1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');
+    check('Eingeklappter Zustand bleibt nach Neuladen', await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed')));
     check('Training übersteht Neuladen (automatisch gespeichert)',
       (await r1.nth(1).locator('[data-field=weight]').inputValue()) === '65' && (await r1.nth(1).getAttribute('class')).includes('done') && (await page.$$('#workout-entries > .plan-item')).length === 3);
 
