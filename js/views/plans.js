@@ -4,6 +4,7 @@ import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebu
 import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
+import { openCalendarSheet } from '../calendar.js';
 import { startWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
 const WEIGHT_STEP = 0.5;
@@ -157,6 +158,7 @@ export async function renderEditor(page, [planId]) {
   page.appendChild(html(`
     <div class="stack mt-lg">
       <p class="muted small" style="margin:0;text-align:center">Änderungen werden automatisch gespeichert.</p>
+      <button type="button" class="btn secondary block" data-action="calendar">${icons.calendar}<span>Im Kalender eintragen</span></button>
       <button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>
     </div>`));
 
@@ -439,6 +441,8 @@ export async function renderEditor(page, [planId]) {
   }
 
   // ---------- Plan löschen ----------
+  page.querySelector('[data-action="calendar"]').addEventListener('click', () => openCalendarSheet(plan));
+
   page.querySelector('[data-action="delete-plan"]').addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: 'Plan löschen?',

@@ -510,6 +510,24 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Debug aus: kein „Neuer Plan“', !(await page.$('[data-action=new-plan]')));
     await page.evaluate(() => sessionStorage.setItem('stark.debug', '1'));
 
+    // ---------- Kalender (Kurzbefehl) ----------
+    {
+      const calPlan = await idb(page, async (all) => (await all('plans'))[0]);
+      await page.goto(BASE + '#/plaene/' + calPlan.id);
+      await page.waitForSelector('[data-action=calendar]');
+      await page.click('[data-action=calendar]');
+      await page.waitForSelector('#cal-start');
+      const cal = await page.evaluate(async (plan) => {
+        const m = await import('./js/calendar.js');
+        const text = m.shortcutPayload(plan, '2030-01-02T18:30', 45);
+        return { data: JSON.parse(text), url: m.shortcutUrl(text) };
+      }, calPlan);
+      check('Kalender: Sheet mit Beginn und Dauer', await page.isVisible('#cal-dauer'));
+      check('Kalender: Daten für den Kurzbefehl', cal.data.start === '2030-01-02 18:30' && cal.data.dauer === 45 && cal.data.id === `stark:${calPlan.id}:2030-01-02` && cal.data.titel === calPlan.name);
+      check('Kalender: startet nur den lokalen Kurzbefehl', cal.url.startsWith('shortcuts://run-shortcut?name=Stark%20Kalender&input=text&text='));
+      await page.click('.sheet [data-close]');
+    }
+
     // ---------- Kopfleiste ----------
     await page.goto(BASE + '#/plaene');
     await page.waitForSelector('#plan-list');
