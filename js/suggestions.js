@@ -15,8 +15,13 @@ export function describeContext(ctx) {
  */
 export function describeContextForPrompt(ctx) {
   if (!ctx) return '–';
-  const details = (ctx.details || '').replace(/„[^“]*“/g, '„…“');
+  const details = (ctx.details || '').replace(/„[^“]*“/g, '„…“').replace(/\bID [\w-]+(, )?/g, '').replace(/ \(\)/g, '');
   return details ? `${ctx.screen} · ${details}` : ctx.screen;
+}
+
+/** Route ohne IDs (IDs importierter Daten können Namen enthalten). */
+export function anonymizeRoute(route) {
+  return String(route || '').replace(/^(#\/(?:plaene|uebungen|verlauf))\/(?!neu$)[\w-]+$/, '$1/…');
 }
 
 /** Öffnet das Eingabefenster für einen neuen Vorschlag. */
@@ -69,7 +74,7 @@ export function buildPrompt(openSuggestions) {
   list.forEach((s, i) => {
     lines.push(`${i + 1}. ID: ${s.id}`);
     lines.push(`   Erfasst: ${formatDate(s.createdAt)}`);
-    lines.push(`   Kontext: ${describeContextForPrompt(s.context)}${s.context && s.context.route ? ` (Route ${s.context.route})` : ''}`);
+    lines.push(`   Kontext: ${describeContextForPrompt(s.context)}${s.context && s.context.route ? ` (Route ${anonymizeRoute(s.context.route)})` : ''}`);
     lines.push(`   Vorschlag: ${s.text.replace(/\n/g, '\n   ')}`);
     lines.push('');
   });

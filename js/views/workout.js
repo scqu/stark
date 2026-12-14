@@ -167,6 +167,25 @@ export async function renderWorkout(page) {
   };
   const updateSummary = (li, entry) => { li.querySelector('[data-summary]').textContent = entrySummary(entry); };
 
+  const setCollapsed = (entry, collapsed) => {
+    entry.collapsed = collapsed;
+    const li = listEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
+    if (!li) return;
+    li.classList.toggle('collapsed', collapsed);
+    li.querySelector('[data-action="toggle-collapse"]').setAttribute('aria-expanded', String(!collapsed));
+  };
+
+  // Übung komplett abgehakt: einklappen und die nächste offene Übung aufklappen.
+  function advanceFrom(entry) {
+    setCollapsed(entry, true);
+    const idx = workout.entries.indexOf(entry);
+    const order = [...workout.entries.slice(idx + 1), ...workout.entries.slice(0, idx)];
+    const next = order.find(e => !e.sets.every(x => x.done));
+    if (!next) return;
+    setCollapsed(next, false);
+    listEl.querySelector(`[data-entry-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+
   listEl.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
@@ -196,6 +215,7 @@ export async function renderWorkout(page) {
       row.classList.toggle('done', set.done);
       btn.setAttribute('aria-pressed', String(set.done));
       updateSummary(li, entry);
+      if (set.done && entry.sets.every(x => x.done)) advanceFrom(entry);
       scheduleSave(0);
       return;
     }

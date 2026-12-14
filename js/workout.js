@@ -77,7 +77,9 @@ export async function startWorkout(plan, exById) {
     updatedAt: t,
     entries: plan.items
       .filter(i => exById.has(i.exerciseId))
-      .map(i => newEntry(exById.get(i.exerciseId), i)),
+      .map(i => newEntry(exById.get(i.exerciseId), i))
+      // Nur die erste Übung aufgeklappt starten
+      .map((e, idx) => ({ ...e, collapsed: idx > 0 })),
   };
   await put('workouts', workout);
   notifyWorkoutChanged();
