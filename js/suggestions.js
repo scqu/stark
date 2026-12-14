@@ -80,7 +80,7 @@ export async function syncDoneSuggestions() {
     const data = await res.json();
     const ids = Array.isArray(data) ? data : (Array.isArray(data && data.done) ? data.done : []);
     return await markSuggestionsDone(ids.filter(x => typeof x === 'string'));
-  } catch (_) {
+  } catch {
     return 0; // offline oder Datei fehlt – kein Problem
   }
 }

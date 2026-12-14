@@ -96,6 +96,7 @@ svg { display: block; }
   align-items: center;
   padding: var(--safe-top) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
   min-height: calc(var(--topbar-h) + var(--safe-top));
+  background: var(--bg); /* Fallback für iOS < 16.2 */
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
@@ -148,6 +149,7 @@ svg { display: block; }
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--surface); /* Fallback für iOS < 16.2 */
   background: color-mix(in srgb, var(--surface) 90%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
@@ -486,7 +488,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .suggestion-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
 .status { font-size: 12px; font-weight: 650; padding: 2px 8px; border-radius: 10px; }
 .status.open { background: var(--accent-soft); color: var(--accent); }
-.status.done { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+.status.done { background: var(--surface-2); background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
 .suggestion.is-done .suggestion-text { color: var(--text-2); }
 
 .context-box {

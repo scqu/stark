@@ -140,9 +140,9 @@ export function validateBackup(raw) {
 
 export async function readBackupFile(file) {
   let text;
-  try { text = await file.text(); } catch (_) { throw new Error('Die Datei konnte nicht gelesen werden.'); }
+  try { text = await file.text(); } catch { throw new Error('Die Datei konnte nicht gelesen werden.'); }
   let raw;
-  try { raw = JSON.parse(text); } catch (_) { throw new Error('Die Datei ist kein gültiges JSON.'); }
+  try { raw = JSON.parse(text); } catch { throw new Error('Die Datei ist kein gültiges JSON.'); }
   return validateBackup(raw);
 }
 
