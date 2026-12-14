@@ -194,13 +194,13 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 - Alles wird bei jeder Änderung gespeichert. Es gibt kein Verwerfen, nur **Training beenden**.
 - Beim Beenden werden die **abgehakten Werte als neue Sollwerte** in den Plan übernommen (nur Gewicht und Wiederholungen, der Aufbau des Plans bleibt). Nicht abgehakte Sätze bleiben unverändert und stehen im Verlauf als „nicht gemacht“.
 - Der **Verlauf** zeigt jedes Training mit Datum, Dauer und Übungen; Gewichte und Wiederholungen stehen erst in der Detailansicht. Im Debug-Modus lassen sich einzelne Trainings dort löschen (die Sollwerte im Plan bleiben dabei unverändert).
-- **Debug-Modus** (Einstellungen → Erweitert): Nur wenn er an ist, kann man neue Pläne und Übungen anlegen und Trainings löschen.
+- **Debug-Modus** (Einstellungen → Erweitert): Nur wenn er an ist, kann man neue Pläne und Übungen anlegen und Trainings löschen (auch direkt in der Verlauf-Liste). Er gilt nur bis zum Schließen der App und ist danach wieder aus.
 
 ---
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (80 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (86 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“

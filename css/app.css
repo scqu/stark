@@ -446,6 +446,9 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .set-head span:not(:first-child) { text-align: center; }
 .set-head { font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .03em; padding-top: 4px; }
+.plan-item.all-done { background: #f2f2f4; }
+.entry-notes { margin: 0 12px 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: 14px; white-space: pre-line; }
+.body-range { padding: 4px 0 2px; }
 .range-line { display: block; font-size: 13px; font-weight: 650; color: var(--accent); }
 .set-hint { grid-column: 1 / -1; margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: right; }
 .rep-range .range-inputs { display: flex; align-items: center; gap: 6px; }
@@ -575,6 +578,8 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .history-list { display: grid; gap: 12px; }
 .history-card { display: block; color: inherit; text-decoration: none; padding: 12px 14px; }
 .history-card:active { background: var(--surface-2); }
+.history-item { position: relative; }
+.history-item .history-del { position: absolute; top: 6px; right: 34px; }
 .history-head { display: flex; align-items: center; gap: 8px; }
 .history-head .grow { flex: 1; min-width: 0; }
 .history-head .title { font-weight: 650; font-size: 17px; }
