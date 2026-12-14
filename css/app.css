@@ -1,17 +1,17 @@
 /* Stark – Stylesheet
-   Mobile-first, iOS-tauglich, heller Standard, Dark Mode per prefers-color-scheme. */
+   Mobile-first, iOS-tauglich. Immer hell: Weiß, Schwarz und Lila als Akzentfarbe. */
 
 :root {
-  --accent: #e8461c;
-  --accent-strong: #c93a13;
-  --accent-soft: #fdebe5;
+  --accent: #7c3aed;
+  --accent-strong: #6425d0;
+  --accent-soft: #f1eafe;
   --on-accent: #ffffff;
-  --bg: #f5f5f7;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f0f0f3;
-  --text: #16161a;
-  --text-2: #6b6b76;
-  --border: #e3e3e8;
+  --surface-2: #f2f2f4;
+  --text: #000000;
+  --text-2: #3a3a3c;
+  --border: #dcdce0;
   --danger: #d92d20;
   --danger-soft: #fdecea;
   --success: #1f9d55;
@@ -29,29 +29,7 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --accent: #ff6a3d;
-    --accent-strong: #ff8a63;
-    --accent-soft: #3a1d14;
-    --on-accent: #ffffff;
-    --bg: #000000;
-    --surface: #1c1c1e;
-    --surface-2: #2c2c2e;
-    --text: #f5f5f7;
-    --text-2: #a1a1aa;
-    --border: #38383c;
-    --danger: #ff5a4f;
-    --danger-soft: #3a1513;
-    --success: #34c46f;
-    --warn-bg: #3a2c0b;
-    --warn-text: #ffd27a;
-    --shadow: none;
-    --shadow-lift: 0 12px 32px rgba(0,0,0,.6);
-  }
+  color-scheme: light;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -117,6 +95,7 @@ svg { display: block; }
 .topbar-left, .topbar-right { display: flex; }
 .topbar-right { justify-content: flex-end; }
 
+.topbar .icon-btn { color: var(--text); }
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -164,7 +143,7 @@ svg { display: block; }
   justify-content: center;
   gap: 2px;
   min-height: var(--tabbar-h);
-  color: var(--text-2);
+  color: var(--text);
   text-decoration: none;
   font-size: 10.5px;
   font-weight: 550;
