@@ -131,8 +131,10 @@ async function touchDrag(page, client, fromSel, toY) {
     await first.locator('.set-row').nth(0).locator('[data-field=reps]').fill('8');
     await page.waitForTimeout(700);
 
-    // Drag & Drop per Maus: letzten Eintrag nach oben
+    // Drag & Drop per Maus: zweiten Eintrag nach oben (vorher sanftes Scrollen abwarten)
+    await page.waitForTimeout(800);
     const handles = page.locator('#plan-items .drag-handle');
+    await handles.nth(1).scrollIntoViewIfNeeded();
     const hb = await handles.nth(1).boundingBox();
     const tb = await handles.nth(0).boundingBox();
     await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
@@ -381,8 +383,25 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('#history-list');
     const hist = await page.textContent('#history-list');
     check('Verlauf-Liste zeigt Plan, Übungen und Werte', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('65 kg × 10') && hist.includes('Seitheben'));
-    check('Verlauf-Einträge sind nicht löschbar', !(await page.$('.page [data-action*="delete"], .page [aria-label*="löschen"]')));
     check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
+    await page.click('#history-list .history-card');
+    await page.waitForSelector('[data-action=delete-workout]');
+    await page.click('[data-action=delete-workout]');
+    await page.click('.dialog button:has-text("Löschen")');
+    await page.waitForSelector('.page .empty');
+    const left = await idb(page, async (all) => ({ wo: (await all('workouts')).length, plan: (await all('plans'))[0] }));
+    check('Training im Verlauf löschbar, Sollwerte bleiben', left.wo === 0 && left.plan.items[0].sets[1].weight === 65);
+
+    // ---------- Kopfleiste ----------
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('#plan-list');
+    check('Kopfleiste: Umschalter Pläne/Übungen sichtbar', await page.isVisible('#topbar-switch') && !(await page.isVisible('#topbar-title')));
+    await page.click('#topbar-switch a[data-switch=uebungen]');
+    await page.waitForSelector('#exercise-list');
+    check('Umschalter wechselt zu Übungen', (await page.getAttribute('#topbar-switch a[data-switch=uebungen]', 'aria-current')) === 'page');
+    await page.goto(BASE + '#/einstellungen');
+    await page.waitForSelector('[data-version]');
+    check('Einstellungen: nur Versionsnummer klein unten', (await page.textContent('[data-version]')).trim().startsWith('Version ') && !(await page.$('[data-persist], [data-offline]')));
 
     // ---------- Backup-Erinnerung ----------
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 20 * 86400000).toISOString() }));

@@ -1,11 +1,11 @@
 // Übungen: Liste, Anlegen, Bearbeiten, Löschen (mit Warnung, wenn in Plänen genutzt).
 
-import { setContext, setTitle, navigate } from '../core.js';
+import { setContext, setTitle, setSwitchTitle, navigate } from '../core.js';
 import { get, listExercises, listPlans, saveExercise, plansUsingExercise, deleteExerciseCascade } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, plural } from '../ui.js';
 
 export async function renderList(page) {
-  setTitle('Übungen');
+  setSwitchTitle('uebungen', 'Übungen');
   setContext('Übungen');
   const [exercises, plans] = await Promise.all([listExercises(), listPlans()]);
   const usage = new Map();

@@ -86,8 +86,7 @@ css/  icons/  js/  tests/  index.html  manifest.json  sw.js  version.js  suggest
 2. Schließe die App ganz (vom unteren Rand nach oben wischen und die App wegschieben).
 3. Schalte den **Flugmodus** ein.
 4. Öffne Stark erneut vom Home-Bildschirm. Die App muss normal starten und deine Testübung zeigen.
-5. Unter **Einstellungen → App** sollte bei „Offline bereit“ **ja** stehen.
-6. Flugmodus wieder ausschalten.
+5. Flugmodus wieder ausschalten.
 
 ---
 
@@ -116,7 +115,7 @@ Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst od
 - **Einstellungen → Exportieren** erstellt eine Datei `stark-backup-JJJJ-MM-TT.json` mit allen Übungen, Plänen und Vorschlägen und öffnet das iOS-Teilen-Menü. Wähle z. B. **In Dateien sichern** → iCloud Drive.
 - **Einstellungen → Importieren** liest so eine Datei wieder ein. Die Datei wird vorher geprüft. Du entscheidest dann, ob deine bestehenden Daten **ersetzt** oder mit dem Backup **zusammengeführt** werden.
 - Ist das letzte Backup länger als **14 Tage** her, zeigt die App auf dem Start- und Einstellungsbildschirm einen Hinweis.
-- Beim Start bittet die App das System um dauerhaften Speicher (`navigator.storage.persist()`). Den Status siehst du unter **Einstellungen → App**.
+- Beim Start bittet die App das System um dauerhaften Speicher (`navigator.storage.persist()`).
 
 ---
 
@@ -194,13 +193,13 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 - Eine **Stoppuhr** läuft ab Start, auch wenn die App geschlossen ist. Ein **Banner über der Tab-Leiste** führt zurück zum Training.
 - Alles wird bei jeder Änderung gespeichert. Es gibt kein Verwerfen, nur **Training beenden**.
 - Beim Beenden werden die **abgehakten Werte als neue Sollwerte** in den Plan übernommen (nur Gewicht und Wiederholungen, der Aufbau des Plans bleibt). Nicht abgehakte Sätze bleiben unverändert und stehen im Verlauf als „nicht gemacht“.
-- Der **Verlauf** zeigt jedes Training mit Datum, Dauer, Übungen und Werten. Einträge sind nicht löschbar.
+- Der **Verlauf** zeigt jedes Training mit Datum, Dauer, Übungen und Werten. Einzelne Trainings lassen sich in der Detailansicht löschen (die Sollwerte im Plan bleiben dabei unverändert).
 
 ---
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (56 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (59 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
