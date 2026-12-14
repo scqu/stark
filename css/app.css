@@ -537,8 +537,8 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .workout-banner .banner-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workout-banner .banner-time { font-weight: 700; font-variant-numeric: tabular-nums; }
-.banner-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .35; } }
+/* Bewusst ohne Dauer-Animation: eine endlose Animation zwingt das iPhone zu 60 Bildern pro Sekunde und kostet Akku */
+.banner-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
 
 /* ---------- Verlauf ---------- */
 

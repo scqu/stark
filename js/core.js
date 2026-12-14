@@ -53,3 +53,35 @@ export function getServiceWorkerVersion() {
     ctrl.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
   });
 }
+
+// ---------- Sekundentakt (stromsparend) ----------
+// Ein einziger Timer für alle Anzeigen (Stoppuhr, Banner). Er läuft nur, solange
+// jemand zuhört UND die App sichtbar ist. Im Hintergrund schläft er komplett.
+
+const secondListeners = new Set();
+let secondTimer = null;
+
+function scheduleSecond() {
+  clearTimeout(secondTimer);
+  secondTimer = null;
+  if (!secondListeners.size || document.visibilityState !== 'visible') return;
+  // Auf die nächste volle Sekunde ausrichten, damit alle Anzeigen gemeinsam springen
+  secondTimer = setTimeout(() => {
+    for (const fn of [...secondListeners]) { try { fn(); } catch (e) { console.error(e); } }
+    scheduleSecond();
+  }, 1000 - (Date.now() % 1000) + 5);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    for (const fn of [...secondListeners]) { try { fn(); } catch (e) { console.error(e); } }
+  }
+  scheduleSecond();
+});
+
+/** Ruft fn jede Sekunde auf, solange die App sichtbar ist. Gibt eine Abmeldefunktion zurück. */
+export function onSecond(fn) {
+  secondListeners.add(fn);
+  scheduleSecond();
+  return () => { secondListeners.delete(fn); scheduleSecond(); };
+}
