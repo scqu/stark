@@ -120,3 +120,13 @@ export async function checkForUpdate() {
   worker.postMessage({ type: 'SKIP_WAITING' });
   return 'updating';
 }
+
+// ---------- Debug-Modus ----------
+// Schaltet selten gebrauchte Funktionen frei (neue Pläne/Übungen anlegen, Trainings löschen).
+const DEBUG_KEY = 'stark.debug';
+export function isDebug() {
+  try { return localStorage.getItem(DEBUG_KEY) === '1'; } catch { return false; }
+}
+export function setDebug(on) {
+  try { if (on) localStorage.setItem(DEBUG_KEY, '1'); else localStorage.removeItem(DEBUG_KEY); } catch { /* ignorieren */ }
+}

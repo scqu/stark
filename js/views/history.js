@@ -1,6 +1,6 @@
-// Verlauf: beendete Trainings mit Übungen und Werten. Einzelne Trainings sind löschbar.
+// Verlauf: beendete Trainings. Werte erst in der Detailansicht; Löschen nur im Debug-Modus.
 
-import { setContext, setTitle, navigate } from '../core.js';
+import { setContext, setTitle, navigate, isDebug } from '../core.js';
 import { esc, html, formatKg, plural, icons, confirmDialog, toast } from '../ui.js';
 import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
@@ -9,21 +9,6 @@ function formatDay(w) {
 }
 function formatTime(iso) {
   return new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-}
-
-/** Kurzfassung der erledigten Sätze, z. B. "3 × 10 · 60 kg" oder "60 kg × 10, 62,5 kg × 8". */
-export function setsLine(sets) {
-  const done = sets.filter(s => s.done);
-  const missed = sets.length - done.length;
-  let text;
-  if (!done.length) text = 'nicht gemacht';
-  else if (done.every(s => s.weight === done[0].weight && s.reps === done[0].reps)) {
-    text = `${done.length} × ${done[0].reps} Wdh. · ${formatKg(done[0].weight)} kg`;
-  } else {
-    text = done.map(s => `${formatKg(s.weight)} kg × ${s.reps}`).join(', ');
-  }
-  if (done.length && missed) text += ` (${missed} nicht gemacht)`;
-  return text;
 }
 
 export async function renderHistory(page) {
@@ -60,7 +45,7 @@ export async function renderHistory(page) {
           ${icons.chevron}
         </div>
         <ul class="history-exercises">
-          ${w.entries.map(e => `<li><span class="ex-name">${esc(e.exerciseName)}</span><span class="ex-sets">${esc(setsLine(e.sets))}</span></li>`).join('')}
+          ${w.entries.map(e => `<li><span class="ex-name">${esc(e.exerciseName)}</span></li>`).join('')}
         </ul>
       </a>`));
   }
@@ -108,6 +93,7 @@ export async function renderHistoryDetail(page, [id]) {
       </div>`));
   }
 
+  if (!isDebug()) return;
   const del = html(`
     <div class="stack mt-lg">
       <button type="button" class="btn block danger-outline" data-action="delete-workout">${icons.trash}<span>Training löschen</span></button>

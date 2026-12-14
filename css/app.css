@@ -446,6 +446,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .set-head span:not(:first-child) { text-align: center; }
 .set-head { font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .03em; padding-top: 4px; }
+.range-line { display: block; font-size: 13px; font-weight: 650; color: var(--accent); }
 .set-hint { grid-column: 1 / -1; margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: right; }
 .rep-range .range-inputs { display: flex; align-items: center; gap: 6px; }
 .rep-range .reps-input { width: 64px; }
@@ -581,7 +582,6 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .history-exercises { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); display: grid; gap: 4px; font-size: 14px; }
 .history-exercises li { display: flex; gap: 8px; justify-content: space-between; }
 .history-exercises .ex-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.history-exercises .ex-sets { color: var(--text-2); text-align: right; flex: none; max-width: 62%; }
 
 .history-entry { padding: 12px 14px; margin-top: 12px; }
 .history-entry .title { font-weight: 650; font-size: 17px; margin-bottom: 6px; }
@@ -685,3 +685,17 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 
 /* Etwas mehr Luft auf größeren Bildschirmen */
 .page { max-width: 640px; margin: 0 auto; }
+
+/* Schalter (Debug-Modus) – ohne Animation */
+.switch {
+  -webkit-appearance: none; appearance: none;
+  flex: none; width: 51px; height: 31px; margin: 0;
+  border-radius: 16px; background: var(--border); position: relative; cursor: pointer;
+}
+.switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 27px; height: 27px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+}
+.switch:checked { background: var(--accent); }
+.switch:checked::after { left: 22px; }

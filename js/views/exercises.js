@@ -1,6 +1,6 @@
 // Übungen: Liste, Anlegen, Bearbeiten, Löschen (mit Warnung, wenn in Plänen genutzt).
 
-import { setContext, setTitle, setSwitchTitle, navigate } from '../core.js';
+import { setContext, setTitle, setSwitchTitle, navigate, isDebug } from '../core.js';
 import { get, listExercises, listPlans, saveExercise, plansUsingExercise, deleteExerciseCascade } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, plural } from '../ui.js';
 import { listFinishedWorkouts } from '../workout.js';
@@ -14,16 +14,19 @@ export async function renderList(page) {
     for (const id of new Set(p.items.map(i => i.exerciseId))) usage.set(id, (usage.get(id) || 0) + 1);
   }
 
-  page.appendChild(html(`
-    <div class="toolbar">
-      <a class="btn" href="#/uebungen/neu" data-action="new-exercise">${icons.plus}<span>Neue Übung</span></a>
-    </div>`));
+  // Neue Übungen nur im Debug-Modus (Einstellungen)
+  if (isDebug()) {
+    page.appendChild(html(`
+      <div class="toolbar">
+        <a class="btn" href="#/uebungen/neu" data-action="new-exercise">${icons.plus}<span>Neue Übung</span></a>
+      </div>`));
+  }
 
   if (!exercises.length) {
     page.appendChild(html(`
       <div class="empty">
         <strong>Noch keine Übungen</strong>
-        Lege deine erste Übung an, z. B. „Bankdrücken“.
+        ${isDebug() ? 'Lege deine erste Übung an, z. B. „Bankdrücken“.' : 'Neue Übungen legst du im Debug-Modus an (Einstellungen) oder importierst sie.'}
       </div>`));
     return;
   }
@@ -61,6 +64,12 @@ export async function renderList(page) {
 
 export async function renderEdit(page, [id]) {
   const isNew = !id;
+  if (isNew && !isDebug()) {
+    setTitle('Neue Übung');
+    setContext('Neue Übung', 'nur im Debug-Modus');
+    page.appendChild(html('<div class="empty"><strong>Nur im Debug-Modus</strong>Neue Übungen kannst du anlegen, wenn der Debug-Modus in den Einstellungen an ist.</div>'));
+    return;
+  }
   let ex = null;
   if (!isNew) {
     ex = await get('exercises', id);
