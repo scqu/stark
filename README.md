@@ -2,7 +2,7 @@
 
 Persönliche Fitness-App als Progressive Web App (PWA) fürs iPhone. Läuft komplett offline, speichert alle Daten nur auf dem Gerät und braucht weder Login noch Server oder Mac.
 
-**Funktionen:** Übungen mit Notizen · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · automatischer Dark Mode.
+**Funktionen:** Übungen mit Notizen · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · helles Design in Weiß, Schwarz und Lila.
 
 ---
 
@@ -154,7 +154,7 @@ Reines HTML, CSS und JavaScript (ES Modules). Kein Build-Schritt, keine Framewor
 | `sw.js` | Service Worker: Offline-Cache und Updates |
 | `manifest.json` | Name, Icons, Standalone-Modus |
 | `suggestions-done.json` | IDs erledigter Vorschläge |
-| `css/app.css` | Design (hell/dunkel, Safe Areas, 44-px-Touch-Ziele) |
+| `css/app.css` | Design (Weiß, Schwarz, Lila; Safe Areas, 44-px-Touch-Ziele) |
 | `js/app.js` | Start, Router, Service-Worker-Registrierung |
 | `js/core.js` | Gemeinsamer Zustand (Kontext für Vorschläge, Navigation) |
 | `js/db.js` | IndexedDB und Datenmodell |
