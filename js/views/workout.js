@@ -2,7 +2,7 @@
 
 import { setContext, setTitle, navigate, registerFlusher, onSecond } from '../core.js';
 import { listExercises, saveExercise } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
+import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged } from '../workout.js';
 
@@ -11,9 +11,15 @@ const WEIGHT_STEP = 0.5;
 const countSets = (w) => w.entries.reduce((n, e) => n + e.sets.length, 0);
 const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
 
+function hintHtml(set, entry) {
+  const hint = repRangeHint(set.reps, entry.repMin, entry.repMax);
+  return `<div class="set-hint" data-hint ${hint ? '' : 'hidden'}>${esc(hint)}</div>`;
+}
+
 function entrySummary(entry) {
   const done = entry.sets.filter(s => s.done).length;
-  return `${done} von ${plural(entry.sets.length, 'Satz', 'Sätzen')} erledigt`;
+  const range = formatRepRange(entry.repMin, entry.repMax);
+  return `${done} von ${plural(entry.sets.length, 'Satz', 'Sätzen')} erledigt${range ? ` · Bereich ${range}` : ''}`;
 }
 
 export async function renderWorkout(page) {
@@ -114,6 +120,7 @@ export async function renderWorkout(page) {
         </div>
         <button type="button" class="check-btn" data-action="toggle-done" aria-pressed="${s.done}"
           aria-label="Satz ${i + 1} ${s.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>
+        ${hintHtml(s, entry)}
       </div>`).join('');
     return `
       <li class="plan-item ${entry.collapsed ? 'collapsed' : ''}" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
@@ -205,6 +212,7 @@ export async function renderWorkout(page) {
       if (!set) return;
       set.reps = Math.max(0, set.reps + (action === 'reps-plus' ? 1 : -1));
       row.querySelector('[data-field="reps"]').value = String(set.reps);
+      updateHint(row, set, entry);
       scheduleSave();
       return;
     }
@@ -254,6 +262,15 @@ export async function renderWorkout(page) {
     }
   });
 
+  // Hinweis „Gewicht erhöhen/reduzieren“, wenn die Wiederholungen außerhalb des Bereichs liegen
+  function updateHint(row, set, entry) {
+    const el = row && row.querySelector('[data-hint]');
+    if (!el) return;
+    const hint = repRangeHint(set.reps, entry.repMin, entry.repMax);
+    if (el.textContent !== hint) el.textContent = hint;
+    el.hidden = !hint;
+  }
+
   listEl.addEventListener('input', (e) => {
     const input = e.target.closest('[data-field]');
     if (!input) return;
@@ -269,6 +286,7 @@ export async function renderWorkout(page) {
       const digits = input.value.replace(/\D/g, '').slice(0, 4);
       if (digits !== input.value) input.value = digits;
       set.reps = digits === '' ? 0 : Number(digits);
+      updateHint(input.closest('[data-set-index]'), set, entry);
     }
     scheduleSave();
   });

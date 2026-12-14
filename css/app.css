@@ -72,7 +72,7 @@ svg { display: block; }
 
 .topbar {
   display: grid;
-  grid-template-columns: 56px 1fr 56px;
+  grid-template-columns: 92px 1fr 92px;
   align-items: center;
   /* Extra Abstand oben, damit die Leiste nicht unter der (verschwommenen) Statusleiste von Safari liegt */
   padding: calc(var(--safe-top) + var(--topbar-gap)) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
@@ -105,7 +105,7 @@ svg { display: block; }
 }
 .topbar-switch a {
   display: flex; align-items: center; justify-content: center;
-  min-width: 92px; min-height: 38px; padding: 0 12px;
+  min-width: 84px; min-height: 38px; padding: 0 10px;
   border-radius: 9px;
   color: var(--text); text-decoration: none;
   font-size: 15px; font-weight: 600;
@@ -115,6 +115,7 @@ svg { display: block; }
 .topbar-right { justify-content: flex-end; }
 
 .topbar .icon-btn { color: var(--text); }
+.topbar #settings-btn[aria-current="page"] { color: var(--accent); }
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -145,7 +146,7 @@ svg { display: block; }
 
 .tabbar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   background: #ffffff;
   border-top: 1px solid var(--hairline);
@@ -445,6 +446,9 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .set-head span:not(:first-child) { text-align: center; }
 .set-head { font-size: 11px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .03em; padding-top: 4px; }
+.set-hint { grid-column: 1 / -1; margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: right; }
+.rep-range .range-inputs { display: flex; align-items: center; gap: 6px; }
+.rep-range .reps-input { width: 64px; }
 .set-no { font-weight: 650; color: var(--text-2); text-align: center; font-variant-numeric: tabular-nums; }
 .set-row .stepper { width: 100%; display: grid; grid-template-columns: var(--tap) minmax(0,1fr) var(--tap); }
 .reps-input {
@@ -602,7 +606,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .suggestion-id { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: var(--surface-2); padding: 2px 6px; border-radius: 6px; color: var(--text); }
 .suggestion-text { margin: 8px 0 6px; white-space: pre-wrap; word-break: break-word; }
 .suggestion-context { font-size: 13px; color: var(--text-2); }
-.suggestion-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.suggestion-actions { display: flex; justify-content: flex-end; margin-top: 4px; gap: 4px; }
 .status { font-size: 12px; font-weight: 650; padding: 2px 8px; border-radius: 10px; }
 .status.open { background: var(--accent-soft); color: var(--accent); }
 .status.done { background: var(--surface-2); background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }

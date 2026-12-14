@@ -1,8 +1,8 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
 import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher } from '../core.js';
-import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
+import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue } from '../db.js';
+import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { startWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
@@ -89,6 +89,17 @@ function setsSummary(sets) {
   return `${plural(sets.length, 'Satz', 'Sätze')} · ${sets.map(s => s.reps).join('/')} Wdh.`;
 }
 
+function itemSummary(item) {
+  const range = formatRepRange(item.repMin, item.repMax);
+  return range ? `${setsSummary(item.sets)} · Bereich ${range}` : setsSummary(item.sets);
+}
+
+/** Hinweis unter einem Satz, wenn die Wiederholungen außerhalb des Bereichs liegen. */
+function hintHtml(set, item) {
+  const hint = repRangeHint(set.reps, item.repMin, item.repMax);
+  return `<div class="set-hint" data-hint ${hint ? '' : 'hidden'}>${esc(hint)}</div>`;
+}
+
 export async function renderEditor(page, [planId]) {
   const [plan, exercises] = await Promise.all([get('plans', planId), listExercises()]);
   if (!plan) {
@@ -172,6 +183,7 @@ export async function renderEditor(page, [planId]) {
         </div>
         <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
           value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
+        ${hintHtml(s, item)}
       </div>`).join('');
     return `
       <li class="plan-item" data-sort-id="${esc(item.id)}" data-item-id="${esc(item.id)}">
@@ -179,7 +191,7 @@ export async function renderEditor(page, [planId]) {
           <button type="button" class="drag-handle" aria-label="${esc(name)} verschieben">${icons.grip}</button>
           <div class="grow">
             <div class="title">${esc(name)}</div>
-            <div class="sub" data-summary>${esc(setsSummary(item.sets))}</div>
+            <div class="sub" data-summary>${esc(itemSummary(item))}</div>
           </div>
           <button type="button" class="icon-btn danger" data-action="remove-item" aria-label="${esc(name)} aus dem Plan entfernen">${icons.trash}</button>
         </div>
@@ -190,6 +202,16 @@ export async function renderEditor(page, [planId]) {
               <button type="button" class="step-btn" data-action="sets-minus" aria-label="Satz entfernen">−</button>
               <span class="value" data-sets-count>${item.sets.length}</span>
               <button type="button" class="step-btn" data-action="sets-plus" aria-label="Satz hinzufügen">+</button>
+            </div>
+          </div>
+          <div class="sets-count rep-range">
+            <span class="label">Wdh.-Bereich</span>
+            <div class="range-inputs">
+              <input class="reps-input" data-range="repMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+                value="${esc(item.repMin ?? '')}" placeholder="von" aria-label="Wiederholungen mindestens">
+              <span aria-hidden="true">–</span>
+              <input class="reps-input" data-range="repMax" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+                value="${esc(item.repMax ?? '')}" placeholder="bis" aria-label="Wiederholungen höchstens">
             </div>
           </div>
           <div class="sets-table">
@@ -217,7 +239,16 @@ export async function renderEditor(page, [planId]) {
     const li = el.closest('[data-item-id]');
     return li ? { li, item: plan.items.find(i => i.id === li.dataset.itemId) } : {};
   };
-  const updateSummary = (li, item) => { li.querySelector('[data-summary]').textContent = setsSummary(item.sets); };
+  const updateSummary = (li, item) => {
+    li.querySelector('[data-summary]').textContent = itemSummary(item);
+    li.querySelectorAll('[data-set-index]').forEach(row => {
+      const set = item.sets[Number(row.dataset.setIndex)];
+      const hintEl = row.querySelector('[data-hint]');
+      const hint = set ? repRangeHint(set.reps, item.repMin, item.repMax) : '';
+      if (hintEl.textContent !== hint) hintEl.textContent = hint;
+      hintEl.hidden = !hint;
+    });
+  };
 
   const noteItem = (item) => {
     const ex = item && exById.get(item.exerciseId);
@@ -275,6 +306,17 @@ export async function renderEditor(page, [planId]) {
   });
 
   listEl.addEventListener('input', (e) => {
+    const rangeInput = e.target.closest('[data-range]');
+    if (rangeInput) {
+      const { li, item } = findItem(rangeInput);
+      if (!item) return;
+      const digits = rangeInput.value.replace(/\D/g, '').slice(0, 3);
+      if (digits !== rangeInput.value) rangeInput.value = digits;
+      item[rangeInput.dataset.range] = toRangeValue(digits);
+      updateSummary(li, item);
+      scheduleSave();
+      return;
+    }
     const input = e.target.closest('[data-field]');
     if (!input) return;
     const { li, item } = findItem(input);
@@ -310,7 +352,7 @@ export async function renderEditor(page, [planId]) {
 
   // Komplettes Feld beim Antippen markieren, damit man direkt tippen kann
   listEl.addEventListener('focus', (e) => {
-    if (e.target.matches('[data-field]')) setTimeout(() => e.target.select(), 0);
+    if (e.target.matches('[data-field], [data-range]')) setTimeout(() => e.target.select(), 0);
   }, true);
 
   const unsortable = makeSortable(listEl, {

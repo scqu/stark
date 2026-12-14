@@ -28,11 +28,30 @@ export const icons = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 10l5 5 5-5M5 15v5h14v-5"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>',
 };
 
 // ---------- Formatierung ----------
 
 const kgFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
+
+/** „6–10 Wdh.“, „ab 6 Wdh.“, „bis 10 Wdh.“ oder ''. */
+export function formatRepRange(min, max) {
+  if (min && max) return min === max ? `${min} Wdh.` : `${Math.min(min, max)}–${Math.max(min, max)} Wdh.`;
+  if (min) return `ab ${min} Wdh.`;
+  if (max) return `bis ${max} Wdh.`;
+  return '';
+}
+
+/** Hinweis zum Gewicht, wenn die Wiederholungen außerhalb des Bereichs liegen. */
+export function repRangeHint(reps, min, max) {
+  const lo = min && max ? Math.min(min, max) : min;
+  const hi = min && max ? Math.max(min, max) : max;
+  if (lo && reps < lo) return `Unter ${formatRepRange(min, max)} – Gewicht reduzieren`;
+  if (hi && reps > hi) return `Über ${formatRepRange(min, max)} – Gewicht erhöhen`;
+  return '';
+}
 
 export function formatKg(n) {
   return kgFormat.format(Number(n) || 0);
@@ -148,7 +167,7 @@ export async function confirmDialog({ title, message, confirmLabel = 'OK', dange
   return v === true;
 }
 
-export function promptDialog({ title, label, value = '', placeholder = '', confirmLabel = 'OK' }) {
+export function promptDialog({ title, label, value = '', placeholder = '', confirmLabel = 'OK', multiline = false }) {
   return new Promise((resolve) => {
     const overlay = html(`
       <div class="overlay center" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -156,8 +175,10 @@ export function promptDialog({ title, label, value = '', placeholder = '', confi
           <h2>${esc(title)}</h2>
           <div class="field">
             ${label ? `<label for="prompt-input">${esc(label)}</label>` : ''}
-            <input id="prompt-input" class="input" type="text" autocomplete="off" enterkeyhint="done"
-              value="${esc(value)}" placeholder="${esc(placeholder)}">
+            ${multiline
+              ? `<textarea id="prompt-input" class="textarea" maxlength="2000" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`
+              : `<input id="prompt-input" class="input" type="text" autocomplete="off" enterkeyhint="done"
+              value="${esc(value)}" placeholder="${esc(placeholder)}">`}
           </div>
           <div class="dialog-actions">
             <button type="submit" class="btn block">${esc(confirmLabel)}</button>
@@ -167,7 +188,7 @@ export function promptDialog({ title, label, value = '', placeholder = '', confi
       </div>`);
     const finish = (v) => { unmount(); resolve(v); };
     const unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
-    const input = overlay.querySelector('input');
+    const input = overlay.querySelector('#prompt-input');
     overlay.querySelector('form').addEventListener('submit', (e) => {
       e.preventDefault();
       const v = input.value.trim();

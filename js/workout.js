@@ -58,6 +58,8 @@ export function newEntry(exercise, planItem = null) {
     exerciseId: exercise.id,
     exerciseName: exercise.name,
     sets,
+    repMin: planItem ? planItem.repMin || null : null,
+    repMax: planItem ? planItem.repMax || null : null,
   };
 }
 

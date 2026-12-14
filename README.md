@@ -123,7 +123,7 @@ Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst od
 
 ### Vorschläge sammeln
 
-Oben rechts auf jedem Bildschirm ist eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
+Oben links auf jedem Bildschirm ist eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
 
 ### Vorschläge umsetzen lassen
 
@@ -135,7 +135,7 @@ Oben rechts auf jedem Bildschirm ist eine **Glühbirne**. Darüber schreibst du 
 ### So kommt das Update aufs iPhone
 
 - Die Versionsnummer steht in **`version.js`** (`self.APP_VERSION`) **und** in **`sw.js`** (`SW_VERSION`). Beide müssen gleich sein.
-- Sobald du die App online öffnest, prüft der Service Worker, ob es eine neue Version gibt. Wenn ja, lädt er alle Dateien neu, übernimmt sie automatisch und die App lädt sich einmal neu. Unten erscheint „Aktualisiert auf Version …“.
+- Updates gibt es nur auf Knopfdruck: Tippe oben rechts auf das **Zahnrad** (Einstellungen) und dann auf **Nach Updates suchen**. Gibt es eine neue Version, lädt die App alle Dateien neu, startet einmal neu und zeigt „Aktualisiert auf Version …“. Ohne Knopfdruck bleibt die bisherige Version aktiv.
 - Gleichzeitig liest die App `suggestions-done.json` und markiert die dort genannten Vorschläge als **erledigt**.
 - GitHub Pages braucht nach einem Commit meist 1–2 Minuten, bis die neue Version online ist.
 
@@ -178,7 +178,7 @@ IndexedDB-Datenbank `stark`, Schema-Version 1:
 | Store | Inhalt |
 | --- | --- |
 | `exercises` | `{ id, name, notes, createdAt, updatedAt }` |
-| `plans` | `{ id, name, items: [{ id, exerciseId, sets: [{ weight, reps }] }], createdAt, updatedAt }` – `weight` in kg (Dezimalzahl), `reps` ganzzahlig. Das sind Sollwerte. |
+| `plans` | `{ id, name, items: [{ id, exerciseId, sets: [{ weight, reps }], repMin, repMax }], createdAt, updatedAt }` – `weight` in kg (Dezimalzahl), `reps` ganzzahlig. Das sind Sollwerte. `repMin`/`repMax` sind der optionale Wiederholungsbereich (sonst `null`); liegen Wiederholungen darunter oder darüber, zeigt die App unter dem Satz „Gewicht reduzieren“ bzw. „Gewicht erhöhen“. |
 | `suggestions` | `{ id, createdAt, context: { screen, route, details }, text, status: 'open' \| 'done', doneAt }` |
 | `meta` | Schlüssel/Wert, z. B. `lastBackupAt`, `firstUseAt` |
 | `workouts` | Trainings (aktiv und beendet): `{ id, status: 'active' \| 'finished', planId, planName, date, startedAt, finishedAt, entries: [{ id, planItemId, exerciseId, exerciseName, sets: [{ weight, reps, done, targetWeight, targetReps }] }] }` mit Indizes auf `date` und `planId` |
@@ -199,14 +199,14 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (67 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (74 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
 - **Löschwarnung:** Warnung nennt den betroffenen Plan, Abbrechen ändert nichts, Löschen entfernt die Übung auch aus dem Plan
 - **Training:** Play-Button, nur ein aktives Training, Abhaken, Stoppuhr, Banner, Neuladen ohne Datenverlust, Übernahme der Sollwerte, Verlauf
 - **Datenschutz:** App sendet keine Daten, Prompt enthält keine Namen von Übungen oder Plänen
-- außerdem Drag & Drop (Maus und Touch), Sollwerte, Vorschläge mit Kontext, Prompt kopieren, `suggestions-done.json`, automatisches Update, Backup-Erinnerung
+- außerdem Drag & Drop (Maus und Touch), Sollwerte, Vorschläge mit Kontext, Prompt kopieren, `suggestions-done.json`, Update nur per Knopf, Backup-Erinnerung
 
 Aufruf (Node.js und Playwright nötig):
 

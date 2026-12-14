@@ -1,6 +1,6 @@
 // Export, Import und Backup-Erinnerung.
 
-import { exportAll, importAll, getMeta, setMeta, now } from './db.js';
+import { exportAll, importAll, getMeta, setMeta, now, toRangeValue } from './db.js';
 import { APP_VERSION } from './core.js';
 
 export const BACKUP_FORMAT = 'stark-backup';
@@ -109,7 +109,10 @@ export function validateBackup(raw) {
         }
         return { weight: s.weight, reps: Math.round(s.reps) };
       });
-      items.push({ id: isStr(it.id) && it.id ? it.id : `pi_${Math.random().toString(36).slice(2, 14)}`, exerciseId: it.exerciseId, sets });
+      items.push({
+        id: isStr(it.id) && it.id ? it.id : `pi_${Math.random().toString(36).slice(2, 14)}`, exerciseId: it.exerciseId, sets,
+        repMin: toRangeValue(it.repMin), repMax: toRangeValue(it.repMax),
+      });
     }
     return {
       id: p.id, name: p.name, items,

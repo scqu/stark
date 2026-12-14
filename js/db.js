@@ -117,6 +117,13 @@ export function uid(prefix = '') {
 
 export const now = () => new Date().toISOString();
 
+/** Wiederholungsbereich: ganze Zahl ≥ 1 oder null. */
+export function toRangeValue(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? n : null;
+}
+
 // ---------- Übungen ----------
 
 export async function listExercises() {
@@ -170,7 +177,7 @@ export function newPlanItem(exerciseId, template) {
   const sets = template && template.length
     ? template.map(s => ({ weight: s.weight, reps: s.reps }))
     : [{ weight: 0, reps: 10 }, { weight: 0, reps: 10 }, { weight: 0, reps: 10 }];
-  return { id: uid('pi_'), exerciseId, sets };
+  return { id: uid('pi_'), exerciseId, sets, repMin: null, repMax: null };
 }
 
 export async function savePlan(plan) {
@@ -182,6 +189,9 @@ export async function savePlan(plan) {
       id: i.id || uid('pi_'),
       exerciseId: i.exerciseId,
       sets: i.sets.map(s => ({ weight: Number(s.weight) || 0, reps: Math.max(0, Math.round(Number(s.reps) || 0)) })),
+      // Optionaler Wiederholungsbereich pro Übung im Plan (null = keiner)
+      repMin: toRangeValue(i.repMin),
+      repMax: toRangeValue(i.repMax),
     })),
     createdAt: plan.createdAt || t,
     updatedAt: t,
