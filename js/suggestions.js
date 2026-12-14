@@ -9,6 +9,16 @@ export function describeContext(ctx) {
   return ctx.details ? `${ctx.screen} · ${ctx.details}` : ctx.screen;
 }
 
+/**
+ * Kontext ohne persönliche Daten für den Prompt: Namen von Übungen und Plänen
+ * (in der App immer in „…“ gesetzt) werden entfernt. Sie bleiben nur lokal.
+ */
+export function describeContextForPrompt(ctx) {
+  if (!ctx) return '–';
+  const details = (ctx.details || '').replace(/„[^“]*“/g, '„…“');
+  return details ? `${ctx.screen} · ${details}` : ctx.screen;
+}
+
 /** Öffnet das Eingabefenster für einen neuen Vorschlag. */
 export function openSuggestionSheet(ctx) {
   const content = html(`
@@ -54,12 +64,12 @@ export function buildPrompt(openSuggestions) {
   lines.push('Du arbeitest am Projekt „Stark“, einer Fitness-PWA (reines HTML, CSS und JavaScript mit ES Modules, kein Build-Schritt, keine Frameworks, IndexedDB, Service Worker, nur Deutsch, nur kg).');
   lines.push(`Aktuelle App-Version: ${APP_VERSION}`);
   lines.push('');
-  lines.push(`Bitte setze die folgenden ${list.length === 1 ? 'Änderung' : list.length + ' Änderungen'} um. Ich habe sie direkt in der App erfasst; der Kontext zeigt, auf welchem Bildschirm ich war.`);
+  lines.push(`Bitte setze die folgenden ${list.length === 1 ? 'Änderung' : list.length + ' Änderungen'} um. Ich habe sie direkt in der App erfasst; der Kontext zeigt, auf welchem Bildschirm ich war. Namen meiner Übungen und Pläne sind bewusst durch „…“ ersetzt, sie bleiben privat auf meinem iPhone.`);
   lines.push('');
   list.forEach((s, i) => {
     lines.push(`${i + 1}. ID: ${s.id}`);
     lines.push(`   Erfasst: ${formatDate(s.createdAt)}`);
-    lines.push(`   Kontext: ${describeContext(s.context)}${s.context && s.context.route ? ` (Route ${s.context.route})` : ''}`);
+    lines.push(`   Kontext: ${describeContextForPrompt(s.context)}${s.context && s.context.route ? ` (Route ${s.context.route})` : ''}`);
     lines.push(`   Vorschlag: ${s.text.replace(/\n/g, '\n   ')}`);
     lines.push('');
   });
@@ -68,7 +78,8 @@ export function buildPrompt(openSuggestions) {
   lines.push(`2. Erhöhe die App-Version (aktuell ${APP_VERSION}) in version.js (self.APP_VERSION) und in sw.js (SW_VERSION). Beide Werte müssen gleich sein, sonst lädt der Service Worker das Update nicht.`);
   lines.push('3. Wenn du neue Dateien anlegst, ergänze sie in der Liste ASSETS in sw.js, damit sie offline verfügbar sind.');
   lines.push('4. Bestehende Daten in IndexedDB dürfen nicht verloren gehen. Falls sich das Datenmodell ändert, erhöhe DB_VERSION in js/db.js und ergänze eine Migration.');
-  lines.push('5. Nenne mir am Ende kurz, welche Vorschläge erledigt sind und welche nicht.');
+  lines.push('5. Datenschutz: Meine Übungen, Pläne, Backups und Vorschlagstexte sind privat. Schreibe sie nicht ins Repository, nicht in Commit-Nachrichten und nicht in Pull Requests. Ins Repository kommen nur App-Code und die Vorschlags-IDs. Beschreibe Änderungen in Commits und PRs allgemein, ohne meinen Vorschlagstext zu zitieren. Die App darf keine Daten an GitHub oder andere Server senden.');
+  lines.push('6. Nenne mir am Ende kurz, welche Vorschläge erledigt sind und welche nicht.');
   return lines.join('\n');
 }
 

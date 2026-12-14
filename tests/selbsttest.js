@@ -88,6 +88,8 @@ async function touchDrag(page, client, fromSel, toY) {
   const ctx = await browser.newContext({ ...device, acceptDownloads: true });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://localhost:${PORT}` });
   const page = await ctx.newPage();
+  const outgoing = [];
+  ctx.on('request', r => { if (r.method() !== 'GET' || !r.url().startsWith(BASE)) outgoing.push(`${r.method()} ${r.url()}`); });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !(m.location().url || '').startsWith('https://example.com')) errors.push(m.text() + ' @ ' + (m.location().url || '?')); });
@@ -173,6 +175,7 @@ async function touchDrag(page, client, fromSel, toY) {
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     check('„Prompt kopieren“ enthält offene Vorschläge + Anweisungen',
       prompt.includes(sugg.id) && prompt.includes('Pausentimer') && prompt.includes('suggestions-done.json') && prompt.includes('App-Version'));
+    check('Prompt enthält keine Namen von Plänen oder Übungen', !prompt.includes('Push A') && !prompt.includes('Bankdrücken') && !prompt.includes('Kniebeuge'));
 
     // ---------- Löschwarnung ----------
     const kb = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Kniebeuge'));
@@ -310,6 +313,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('.wordmark');
     check('Keine Erinnerung bei frischem Backup', !(await page.$('[data-backup-reminder]')));
 
+    const appOutgoing = outgoing.filter(u => !u.includes('example.com'));
+    check('Datenschutz: App sendet nichts (nur GET eigener Dateien)', appOutgoing.length === 0, appOutgoing.join(' | '));
     check('Keine JavaScript-Fehler', errors.length === 0, errors.join(' | '));
   } catch (err) {
     check('Testlauf ohne Abbruch', false, err.stack || String(err));
