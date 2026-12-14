@@ -5,7 +5,7 @@
 
 // Muss identisch mit self.APP_VERSION in version.js sein.
 // (Steht zusätzlich hier, weil Browser nur Änderungen an sw.js selbst zuverlässig erkennen.)
-const SW_VERSION = '1.0.0';
+const SW_VERSION = '1.0.1';
 
 importScripts('./version.js');
 const VERSION = self.APP_VERSION || SW_VERSION;
@@ -85,7 +85,7 @@ self.addEventListener('fetch', (event) => {
         const res = await fetch(req, { cache: 'no-store' });
         if (res.ok) cache.put('./suggestions-done.json', res.clone());
         return res;
-      } catch (_) {
+      } catch {
         return (await cache.match('./suggestions-done.json')) || new Response('{"done":[]}', { headers: { 'Content-Type': 'application/json' } });
       }
     })());
@@ -99,7 +99,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await cache.match('./index.html');
       if (cached) return cached;
       try { return await fetch(req); }
-      catch (_) { return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); }
+      catch { return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); }
     })());
     return;
   }
@@ -113,7 +113,7 @@ self.addEventListener('fetch', (event) => {
       const res = await fetch(req);
       if (res.ok && res.type === 'basic') cache.put(req, res.clone());
       return res;
-    } catch (err) {
+    } catch {
       return new Response('', { status: 504 });
     }
   })());

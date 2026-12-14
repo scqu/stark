@@ -116,7 +116,7 @@ export async function renderSettings(page) {
   // App-Infos
   (async () => {
     let persisted = null;
-    try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (_) { /* egal */ }
+    try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch { /* egal */ }
     info.querySelector('[data-persist]').textContent = persisted === null ? 'unbekannt' : (persisted ? 'ja' : 'nein');
     const swVersion = await getServiceWorkerVersion();
     const el = info.querySelector('[data-offline]');

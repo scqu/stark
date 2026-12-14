@@ -234,7 +234,8 @@ export async function renderEditor(page, [planId]) {
     }
     if (action === 'weight-plus' || action === 'weight-minus') {
       const row = btn.closest('[data-set-index]');
-      const set = item.sets[Number(row.dataset.setIndex)];
+      const set = row && item.sets[Number(row.dataset.setIndex)];
+      if (!set) return;
       const delta = action === 'weight-plus' ? WEIGHT_STEP : -WEIGHT_STEP;
       set.weight = Math.max(0, Math.round((set.weight + delta) * 1000) / 1000);
       row.querySelector('[data-field="weight"]').value = formatKg(set.weight);
@@ -248,7 +249,8 @@ export async function renderEditor(page, [planId]) {
     if (!input) return;
     const { li, item } = findItem(input);
     const row = input.closest('[data-set-index]');
-    const set = item.sets[Number(row.dataset.setIndex)];
+    const set = item && row ? item.sets[Number(row.dataset.setIndex)] : null;
+    if (!set) return;
     if (input.dataset.field === 'weight') {
       const v = parseKg(input.value);
       input.setAttribute('aria-invalid', v === null ? 'true' : 'false');
@@ -268,8 +270,9 @@ export async function renderEditor(page, [planId]) {
     const input = e.target.closest('[data-field]');
     if (!input) return;
     const { item } = findItem(input);
-    if (!item) return;
-    const set = item.sets[Number(input.closest('[data-set-index]').dataset.setIndex)];
+    const row = input.closest('[data-set-index]');
+    if (!item || !row) return;
+    const set = item.sets[Number(row.dataset.setIndex)];
     if (!set) return;
     input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set.reps);
     input.removeAttribute('aria-invalid');

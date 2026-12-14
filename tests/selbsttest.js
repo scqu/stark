@@ -6,6 +6,8 @@
 //
 // Aufruf (Node.js + Playwright nötig):  node tests/selbsttest.js
 
+/* global window, self, indexedDB, caches -- werden nur in page.evaluate() im Browser verwendet */
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');

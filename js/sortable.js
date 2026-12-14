@@ -32,7 +32,7 @@ export function makeSortable(list, { handleSelector, itemSelector, scrollContain
       pointerId: e.pointerId, item, placeholder, handle, startOrder,
       offsetY: e.clientY - rect.top, lastY: e.clientY, raf: 0,
     };
-    try { handle.setPointerCapture(e.pointerId); } catch (_) { /* egal */ }
+    try { handle.setPointerCapture(e.pointerId); } catch { /* egal */ }
     if (navigator.vibrate) navigator.vibrate(10);
     drag.raf = requestAnimationFrame(autoScroll);
   }
@@ -75,7 +75,7 @@ export function makeSortable(list, { handleSelector, itemSelector, scrollContain
     if (!drag || (e && e.pointerId !== drag.pointerId)) return;
     const { item, placeholder, startOrder, raf, handle, pointerId } = drag;
     cancelAnimationFrame(raf);
-    try { handle.releasePointerCapture(pointerId); } catch (_) { /* egal */ }
+    try { handle.releasePointerCapture(pointerId); } catch { /* egal */ }
     placeholder.replaceWith(item);
     item.classList.remove('dragging');
     item.style.width = item.style.left = item.style.top = '';

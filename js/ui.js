@@ -123,15 +123,14 @@ export function choiceDialog({ title, message, buttons }) {
         </div>
       </div>`);
     const actions = overlay.querySelector('.dialog-actions');
-    let unmount;
     const finish = (v) => { unmount(); resolve(v); };
+    const unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
     for (const b of buttons) {
       const cls = { primary: '', danger: 'danger', plain: 'plain', ghost: 'ghost' }[b.style || 'primary'];
       const btn = html(`<button type="button" class="btn block ${cls}">${esc(b.label)}</button>`);
       btn.addEventListener('click', () => finish(b.value));
       actions.appendChild(btn);
     }
-    unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
     actions.querySelector('button')?.focus({ preventScroll: true });
   });
 }
@@ -164,8 +163,8 @@ export function promptDialog({ title, label, value = '', placeholder = '', confi
           </div>
         </form>
       </div>`);
-    let unmount;
     const finish = (v) => { unmount(); resolve(v); };
+    const unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
     const input = overlay.querySelector('input');
     overlay.querySelector('form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -174,7 +173,6 @@ export function promptDialog({ title, label, value = '', placeholder = '', confi
       finish(v);
     });
     overlay.querySelector('[data-cancel]').addEventListener('click', () => finish(null));
-    unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
     input.focus();
     input.select();
   });
@@ -200,7 +198,7 @@ export async function copyText(text) {
       await navigator.clipboard.writeText(text);
       return true;
     }
-  } catch (_) { /* Fallback unten */ }
+  } catch { /* Fallback unten */ }
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.setAttribute('readonly', '');
@@ -211,7 +209,7 @@ export async function copyText(text) {
   ta.select();
   ta.setSelectionRange(0, text.length);
   let ok = false;
-  try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
   ta.remove();
   return ok;
 }
