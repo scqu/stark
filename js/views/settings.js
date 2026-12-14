@@ -5,6 +5,7 @@ import { listSuggestions, del, getMeta, put } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, copyText, formatDate, plural } from '../ui.js';
 import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
 import { buildPrompt, describeContext, syncDoneSuggestions } from '../suggestions.js';
+import { getRestSeconds, setRestSeconds, formatDuration } from '../workout.js';
 import { reminderNotice } from './common.js';
 
 export async function renderSettings(page) {
@@ -103,6 +104,31 @@ export async function renderSettings(page) {
     window.dispatchEvent(new CustomEvent('stark:workout-changed'));
     toast(mode === 'replace' ? 'Daten ersetzt' : 'Daten zusammengeführt');
     rerender();
+  });
+
+  // ---------- Pausentimer ----------
+  let restSec = await getRestSeconds();
+  const restLabel = (s) => (s ? `${formatDuration(s * 1000)} min` : 'aus');
+  page.appendChild(html('<h3 class="section-title">Pausentimer</h3>'));
+  const restCard = html(`
+    <div class="card" style="padding:14px">
+      <div class="sets-count" style="border:0;margin:0;padding:0">
+        <span class="label">Pause nach jedem Satz</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-action="rest-minus" aria-label="Pause um 15 Sekunden verkürzen">−</button>
+          <span class="value rest-value" data-rest-value>${restLabel(restSec)}</span>
+          <button type="button" class="step-btn" data-action="rest-plus" aria-label="Pause um 15 Sekunden verlängern">+</button>
+        </div>
+      </div>
+      <p class="muted small" style="margin:10px 0 0">Startet beim Abhaken eines Satzes und läuft auch weiter, wenn die App geschlossen ist. Ganz nach links stellen schaltet ihn aus.</p>
+    </div>`);
+  page.appendChild(restCard);
+  restCard.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action^="rest-"]');
+    if (!btn) return;
+    restSec = Math.max(0, Math.min(900, restSec + (btn.dataset.action === 'rest-plus' ? 15 : -15)));
+    restCard.querySelector('[data-rest-value]').textContent = restLabel(restSec);
+    await setRestSeconds(restSec);
   });
 
   page.appendChild(html('<h3 class="section-title">Erweitert</h3>'));

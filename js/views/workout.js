@@ -5,7 +5,7 @@ import { listExercises, saveExercise, get } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
-import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged } from '../workout.js';
+import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining } from '../workout.js';
 
 const WEIGHT_STEP = 0.5;
 
@@ -91,11 +91,94 @@ export async function renderWorkout(page) {
         </div>
         <div class="workout-timer" data-timer aria-label="Trainingsdauer">${formatDuration(elapsed(workout))}</div>
       </div>
+      <div class="rest-bar" data-rest hidden role="timer" aria-live="polite">
+        <span class="rest-text" data-rest-text></span>
+        <button type="button" class="btn ghost rest-skip" data-action="skip-rest">Überspringen</button>
+      </div>
     </div>`);
   page.appendChild(head);
   const timerEl = head.querySelector('[data-timer]');
   const progressEl = head.querySelector('[data-progress]');
-  const stopTick = onSecond(() => { timerEl.textContent = formatDuration(elapsed(workout)); });
+  // ---------- Pausentimer (feste Endzeit im Training gespeichert) ----------
+  const restSeconds = await getRestSeconds();
+  const restEl = head.querySelector('[data-rest]');
+  const restText = head.querySelector('[data-rest-text]');
+  let audio = null;      // AudioContext, erst nach einem Tippen erlaubt (iOS)
+  let wakeLock = null;   // Bildschirm während der Pause anlassen
+  let alerted = restRemaining(workout) !== null && restRemaining(workout) <= 0; // schon vorbei beim Öffnen: kein Ton
+
+  const unlockAudio = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!audio && Ctx) audio = new Ctx();
+      if (audio && audio.state === 'suspended') audio.resume();
+    } catch { audio = null; }
+  };
+  const beep = () => {
+    if (!audio) return;
+    const t0 = audio.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.25, t0 + i * 0.3);
+      gain.gain.setValueAtTime(0, t0 + i * 0.3 + 0.18);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t0 + i * 0.3);
+      osc.stop(t0 + i * 0.3 + 0.2);
+    }
+  };
+  const keepAwake = async (on) => {
+    try {
+      if (on && !wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
+        wakeLock = 'pending'; // verhindert doppelte Anfragen im Sekundentakt
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock && wakeLock !== 'pending') {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch { wakeLock = null; }
+  };
+
+  function updateRest() {
+    const left = restRemaining(workout);
+    if (left === null || left < -60000) {
+      // keine Pause oder seit über einer Minute vorbei: ausblenden
+      if (workout.restEndsAt && left !== null) { workout.restEndsAt = null; scheduleSave(); }
+      restEl.hidden = true;
+      keepAwake(false);
+      return;
+    }
+    restEl.hidden = false;
+    if (left > 0) {
+      restEl.classList.remove('rest-over');
+      restText.textContent = `Pause ${formatDuration(left + 999)}`;
+      keepAwake(true);
+    } else {
+      restEl.classList.add('rest-over');
+      restText.textContent = 'Pause vorbei – nächster Satz!';
+      if (!alerted) { alerted = true; beep(); }
+      keepAwake(false);
+    }
+  }
+  function startRest() {
+    if (!restSeconds || countDone(workout) === countSets(workout)) return;
+    workout.restEndsAt = new Date(Date.now() + restSeconds * 1000).toISOString();
+    alerted = false;
+    updateRest();
+  }
+  function stopRest() {
+    workout.restEndsAt = null;
+    updateRest();
+  }
+  head.querySelector('[data-action="skip-rest"]').addEventListener('click', () => { stopRest(); scheduleSave(0); });
+  updateRest();
+
+  const stopTick = onSecond(() => {
+    timerEl.textContent = formatDuration(elapsed(workout));
+    if (workout.restEndsAt) updateRest();
+  });
   function updateProgress() {
     const done = countDone(workout), total = countSets(workout);
     const pct = total ? Math.round(done / total * 100) : 0;
@@ -261,6 +344,7 @@ export async function renderWorkout(page) {
       const { row, set } = setOf(entry, btn);
       if (!set) return;
       set.done = !set.done;
+      if (set.done) { unlockAudio(); startRest(); }
       row.classList.toggle('done', set.done);
       btn.setAttribute('aria-pressed', String(set.done));
       updateSummary(li, entry);
@@ -415,6 +499,8 @@ export async function renderWorkout(page) {
 
   return async () => {
     stopTick();
+    keepAwake(false);
+    if (audio) audio.close().catch(() => {});
     unsortable();
     await unbindNotes();
     await saveNow();

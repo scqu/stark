@@ -377,6 +377,15 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Update: ohne neue Version Hinweis „aktuell“', (await page.textContent('.toast')).includes('aktuell'));
     // Overrides bleiben aktiv, sonst würde der Service Worker mitten im Test zurück-„aktualisieren“.
 
+    // ---------- Pausentimer einstellen (90 s → 15 s) ----------
+    await page.goto(BASE + '#/einstellungen');
+    await page.waitForSelector('[data-action=rest-minus]');
+    const restDefault = (await page.textContent('[data-rest-value]')).trim();
+    for (let k = 0; k < 5; k++) await page.click('[data-action=rest-minus]');
+    await page.waitForTimeout(300);
+    const restMeta = await idb(page, async (all) => (await all('meta')).find(m => m.key === 'restSeconds'));
+    check('Pausentimer in den Einstellungen änderbar (Standard 1:30)', restDefault === '1:30 min' && (await page.textContent('[data-rest-value]')).trim() === '0:15 min' && restMeta && restMeta.value === 15, restDefault);
+
     // ---------- Training ausführen ----------
     await page.goto(BASE + '#/plaene');
     await page.reload();
@@ -390,6 +399,9 @@ async function touchDrag(page, client, fromSel, toY) {
     const firstEntry = page.locator('#workout-entries > .plan-item').first();
     const trashBefore = await firstEntry.locator('[data-action=remove-entry]').isVisible();
     await e1.nth(0).locator('[data-action=toggle-done]').click();
+    const restTxt = (await page.textContent('[data-rest-text]')).trim();
+    const restEnd = await idb(page, async (all) => (await all('workouts')).find(x => x.status === 'active').restEndsAt);
+    check('Pausentimer startet nach abgehaktem Satz (feste Endzeit gespeichert)', await page.isVisible('[data-rest]') && /^Pause 0:1\d$/.test(restTxt) && restEnd && Date.parse(restEnd) > Date.now(), restTxt);
     check('Löschen-Knopf verschwindet nach dem ersten erledigten Satz', trashBefore && !(await firstEntry.locator('[data-action=remove-entry]').isVisible()));
     await firstEntry.locator('[data-action=toggle-notes]').click();
     const wNotes = firstEntry.locator('[data-notes-input]');
@@ -470,11 +482,16 @@ async function touchDrag(page, client, fromSel, toY) {
     await idb(page, async (all, put) => {
       const w = (await all('workouts')).find(x => x.status === 'active');
       w.entries.forEach(e => { delete e.repMin; delete e.repMax; });
+      w.restEndsAt = new Date(Date.now() + 1500).toISOString(); // Pause läuft, während die App „zu“ ist
       await put('workouts', w);
     });
     await page.reload();
     await page.click('#workout-banner');
     await page.waitForSelector('#workout-entries [data-range-line]');
+    await page.waitForTimeout(2500);
+    check('Pause läuft bei geschlossener App weiter und meldet das Ende', (await page.textContent('[data-rest-text]')).includes('vorbei'));
+    await page.click('[data-action=skip-rest]');
+    check('Pause lässt sich wegklicken', !(await page.isVisible('[data-rest]')));
     check('Wiederholungsbereich wird aus dem Plan nachgetragen', (await page.textContent('#workout-entries [data-range-line]')).includes('9–12'));
     await page.waitForSelector('#workout-entries');
     const r1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');

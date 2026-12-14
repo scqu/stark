@@ -10,7 +10,7 @@ import * as plansView from './views/plans.js';
 import * as historyView from './views/history.js';
 import * as settingsView from './views/settings.js';
 import * as workoutView from './views/workout.js';
-import { getActiveWorkout, elapsed, formatDuration } from './workout.js';
+import { getActiveWorkout, elapsed, formatDuration, restRemaining } from './workout.js';
 
 // ---------- Router ----------
 
@@ -88,7 +88,13 @@ function updateBanner() {
   if (!show) return;
   bannerEl.querySelector('[data-banner-plan]').textContent = bannerWorkout.planName;
   const timeEl = bannerEl.querySelector('[data-banner-time]');
-  const tick = () => { timeEl.textContent = formatDuration(elapsed(bannerWorkout)); };
+  const tick = () => {
+    // Läuft eine Pause, zeigt das Banner den Countdown statt der Trainingsdauer
+    const left = restRemaining(bannerWorkout);
+    const resting = left !== null && left > 0;
+    bannerEl.classList.toggle('resting', resting);
+    timeEl.textContent = resting ? `Pause ${formatDuration(left + 999)}` : formatDuration(elapsed(bannerWorkout));
+  };
   tick();
   bannerStop = onSecond(tick);
 }

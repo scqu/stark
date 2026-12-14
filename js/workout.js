@@ -7,12 +7,13 @@
 //   entries: [ {
 //     id, planItemId (null bei im Training hinzugefügten Übungen), exerciseId, exerciseName, collapsed (nur Anzeige),
 //     sets: [ { weight, reps, done, targetWeight, targetReps } ]
-//   } ]
+//   } ],
+//   restEndsAt (optional)             // Ende der laufenden Pause als Uhrzeit (ISO) – läuft auch bei geschlossener App weiter
 // }
 //
 // Es gibt immer höchstens ein aktives Training. Es wird bei jeder Änderung gespeichert.
 
-import { openDB, getAll, get, put, del, uid, now } from './db.js';
+import { openDB, getAll, get, put, del, uid, now, getMeta, setMeta } from './db.js';
 
 function promisify(req) {
   return new Promise((resolve, reject) => {
@@ -107,7 +108,7 @@ export async function finishWorkout(workout) {
     tx.onabort = () => reject(tx.error);
   });
   const t = now();
-  const finished = { ...workout, status: 'finished', finishedAt: t, updatedAt: t };
+  const finished = { ...workout, status: 'finished', finishedAt: t, updatedAt: t, restEndsAt: null };
   tx.objectStore('workouts').put(finished);
 
   let planUpdated = false;
@@ -142,6 +143,25 @@ export function formatDuration(ms) {
   const s = total % 60;
   const mm = String(m).padStart(h ? 2 : 1, '0');
   return h ? `${h}:${mm}:${String(s).padStart(2, '0')}` : `${mm}:${String(s).padStart(2, '0')}`;
+}
+
+// ---------- Pausentimer ----------
+
+export const DEFAULT_REST_SECONDS = 90;
+
+/** Pausendauer aus den Einstellungen (0 = aus). */
+export async function getRestSeconds() {
+  const v = await getMeta('restSeconds', DEFAULT_REST_SECONDS);
+  return Number.isFinite(v) && v >= 0 ? v : DEFAULT_REST_SECONDS;
+}
+export async function setRestSeconds(sec) {
+  await setMeta('restSeconds', Math.max(0, Math.min(900, Math.round(sec))));
+}
+
+/** Verbleibende Pause in ms (negativ = vorbei) oder null, wenn keine Pause läuft. */
+export function restRemaining(workout) {
+  if (!workout || !workout.restEndsAt) return null;
+  return Date.parse(workout.restEndsAt) - Date.now();
 }
 
 export function elapsed(workout) {
