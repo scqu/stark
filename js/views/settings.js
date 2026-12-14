@@ -1,6 +1,6 @@
 // Einstellungen: Vorschläge (erster Punkt), Datensicherung (Export/Import), App-Infos.
 
-import { setContext, setTitle, rerender, APP_VERSION, getServiceWorkerVersion } from '../core.js';
+import { setContext, setTitle, rerender, APP_VERSION } from '../core.js';
 import { listSuggestions, del, getMeta } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, copyText, formatDate, plural } from '../ui.js';
 import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
@@ -46,15 +46,6 @@ export async function renderSettings(page) {
       </div>
     </div>`);
   page.appendChild(backupCard);
-
-  page.appendChild(html('<h3 class="section-title">App</h3>'));
-  const info = html(`
-    <ul class="list">
-      <li class="list-item" style="cursor:default"><div class="grow">Version</div><span class="muted" data-version>${esc(APP_VERSION)}</span></li>
-      <li class="list-item" style="cursor:default"><div class="grow">Dauerhafter Speicher</div><span class="muted" data-persist>…</span></li>
-      <li class="list-item" style="cursor:default"><div class="grow">Offline bereit</div><span class="muted" data-offline>…</span></li>
-    </ul>`);
-  page.appendChild(info);
 
   // Export-Datei vorbereiten, damit das Teilen-Menü direkt im Klick geöffnet werden kann
   let prepared = null;
@@ -114,17 +105,7 @@ export async function renderSettings(page) {
     rerender();
   });
 
-  // App-Infos
-  (async () => {
-    let persisted = null;
-    try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch { /* egal */ }
-    info.querySelector('[data-persist]').textContent = persisted === null ? 'unbekannt' : (persisted ? 'ja' : 'nein');
-    const swVersion = await getServiceWorkerVersion();
-    const el = info.querySelector('[data-offline]');
-    if (!swVersion) el.textContent = 'nein';
-    else if (swVersion !== APP_VERSION) el.textContent = `Update ${swVersion} lädt …`;
-    else el.textContent = 'ja';
-  })();
+  page.appendChild(html(`<p class="app-version" data-version>Version ${esc(APP_VERSION)}</p>`));
 
   return () => window.removeEventListener('stark:data-changed', onChange);
 }

@@ -1,8 +1,8 @@
-// Verlauf: beendete Trainings mit Übungen und Werten. Einträge sind nicht löschbar.
+// Verlauf: beendete Trainings mit Übungen und Werten. Einzelne Trainings sind löschbar.
 
-import { setContext, setTitle } from '../core.js';
-import { esc, html, formatKg, plural, icons } from '../ui.js';
-import { listFinishedWorkouts, getWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
+import { setContext, setTitle, navigate } from '../core.js';
+import { esc, html, formatKg, plural, icons, confirmDialog, toast } from '../ui.js';
+import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
 function formatDay(w) {
   return new Date(w.startedAt).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -107,4 +107,21 @@ export async function renderHistoryDetail(page, [id]) {
         <div class="history-sets">${rows}</div>
       </div>`));
   }
+
+  const del = html(`
+    <div class="stack mt-lg">
+      <button type="button" class="btn block danger-outline" data-action="delete-workout">${icons.trash}<span>Training löschen</span></button>
+    </div>`);
+  page.appendChild(del);
+  del.querySelector('button').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Training löschen?',
+      message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird endgültig aus dem Verlauf gelöscht. Die Sollwerte im Plan bleiben unverändert.`,
+      confirmLabel: 'Löschen', danger: true,
+    });
+    if (!ok) return;
+    await deleteWorkout(w.id);
+    toast('Training gelöscht');
+    navigate('#/verlauf', { replace: true });
+  });
 }

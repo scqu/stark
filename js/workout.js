@@ -12,7 +12,7 @@
 //
 // Es gibt immer höchstens ein aktives Training. Es wird bei jeder Änderung gespeichert.
 
-import { openDB, getAll, get, put, uid, now } from './db.js';
+import { openDB, getAll, get, put, del, uid, now } from './db.js';
 
 function promisify(req) {
   return new Promise((resolve, reject) => {
@@ -38,6 +38,11 @@ export async function listFinishedWorkouts() {
 }
 
 export const getWorkout = (id) => get('workouts', id);
+
+/** Löscht ein beendetes Training aus dem Verlauf. Sollwerte im Plan bleiben unverändert. */
+export async function deleteWorkout(id) {
+  await del('workouts', id);
+}
 
 function localDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

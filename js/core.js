@@ -18,7 +18,21 @@ export const getContext = () => ({ ...context });
 
 export function setTitle(t) {
   document.getElementById('topbar-title').textContent = t;
+  document.getElementById('topbar-title').hidden = false;
+  document.getElementById('topbar-switch').hidden = true;
   document.title = !t || t === 'Stark' ? 'Stark' : `${t} · Stark`;
+}
+
+/** Kopfleiste mit Umschalter „Pläne | Übungen“ statt Titel. active: 'plaene' | 'uebungen' */
+export function setSwitchTitle(active, title) {
+  setTitle(title);
+  document.getElementById('topbar-title').hidden = true;
+  const sw = document.getElementById('topbar-switch');
+  sw.hidden = false;
+  sw.querySelectorAll('a').forEach(a => {
+    if (a.dataset.switch === active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
 }
 
 let renderHook = () => {};
@@ -39,19 +53,6 @@ export async function flushAll() {
   for (const fn of [...flushers]) {
     try { await fn(); } catch (e) { console.error(e); }
   }
-}
-
-// ---------- Service Worker ----------
-
-export function getServiceWorkerVersion() {
-  return new Promise((resolve) => {
-    const ctrl = navigator.serviceWorker && navigator.serviceWorker.controller;
-    if (!ctrl) return resolve(null);
-    const ch = new MessageChannel();
-    const timer = setTimeout(() => resolve(null), 1500);
-    ch.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data && e.data.version); };
-    ctrl.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
-  });
 }
 
 // ---------- Sekundentakt (stromsparend) ----------
