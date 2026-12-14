@@ -79,8 +79,9 @@ export function buildPrompt(openSuggestions) {
   lines.push('3. Wenn du neue Dateien anlegst, ergänze sie in der Liste ASSETS in sw.js, damit sie offline verfügbar sind.');
   lines.push('4. Bestehende Daten in IndexedDB dürfen nicht verloren gehen. Falls sich das Datenmodell ändert, erhöhe DB_VERSION in js/db.js und ergänze eine Migration.');
   lines.push('5. Datenschutz: Meine Übungen, Pläne, Backups und Vorschlagstexte sind privat. Schreibe sie nicht ins Repository, nicht in Commit-Nachrichten und nicht in Pull Requests. Ins Repository kommen nur App-Code und die Vorschlags-IDs. Beschreibe Änderungen in Commits und PRs allgemein, ohne meinen Vorschlagstext zu zitieren. Die App darf keine Daten an GitHub oder andere Server senden.');
-  lines.push('6. Beginne den Titel des Pull Requests (und damit des Merges) mit der neuen Versionsnummer, z. B. „1.0.3: …“.');
-  lines.push('7. Nenne mir am Ende kurz, welche Vorschläge erledigt sind und welche nicht.');
+  lines.push('6. Optimiere vor jedem Test: Akku und Leistung prüfen (keine Dauer-Animationen, keine Timer im Hintergrund, kein unnötiges Neuzeichnen) und den Code aufräumen. Danach node tests/selbsttest.js ausführen.');
+  lines.push('7. Beginne den Titel des Pull Requests (und damit des Merges) mit der neuen Versionsnummer, z. B. „1.0.3: …“.');
+  lines.push('8. Nenne mir am Ende kurz, welche Vorschläge erledigt sind und welche nicht.');
   return lines.join('\n');
 }
 

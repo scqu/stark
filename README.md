@@ -200,7 +200,7 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (55 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (56 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“

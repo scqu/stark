@@ -18,5 +18,6 @@ Das Repository ist öffentlich. **Vor jeder Änderung und bei bestehendem Code p
 2. Neue Dateien in `ASSETS` in `sw.js` eintragen.
 3. Datenmodell geändert: `DB_VERSION` in `js/db.js` erhöhen und Migration ergänzen; keine Daten verlieren.
 4. Erledigte Vorschlags-IDs in `suggestions-done.json` ergänzen (bestehende behalten).
-5. `node tests/selbsttest.js` muss grün sein.
-6. Pull-Request-Titel (und damit der Merge) beginnen immer mit der neuen Versionsnummer, z. B. `1.0.3: Pausentimer im Plan`.
+5. **Vor jedem Test optimieren:** Diff auf Akku/Leistung prüfen (keine Dauer-Animationen, keine Timer im Hintergrund, kein unnötiges Neuzeichnen oder Speichern, keine unnötigen Netzwerkanfragen) und Code aufräumen (ESLint ohne Befund). Erst danach testen.
+6. `node tests/selbsttest.js` muss grün sein (enthält Akku-Prüfungen).
+7. Pull-Request-Titel (und damit der Merge) beginnen immer mit der neuen Versionsnummer, z. B. `1.0.3: Pausentimer im Plan`.
