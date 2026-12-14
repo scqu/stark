@@ -63,7 +63,7 @@ svg { display: block; }
 
 .app {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
   height: 100vh;
   height: 100dvh;
 }
@@ -459,6 +459,86 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   border-radius: var(--radius);
   background: var(--accent-soft);
 }
+
+/* ---------- Planliste mit Play-Button ---------- */
+
+.list-row { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.list > .list-row:last-child { border-bottom: 0; }
+.list-row > .list-item { flex: 1; min-width: 0; border-bottom: 0; padding-left: 4px; }
+.play-btn {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; margin-left: 10px;
+  border: 0; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+  cursor: pointer; touch-action: manipulation;
+}
+.play-btn:active { background: var(--accent-strong); }
+.play-btn svg { width: 20px; height: 20px; fill: currentColor; margin-left: 2px; }
+
+/* ---------- Aktives Training ---------- */
+
+.workout-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+}
+.workout-head .grow { flex: 1; min-width: 0; }
+.workout-head .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+.workout-plan { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workout-head .sub { color: var(--text-2); font-size: 14px; }
+.workout-timer { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+.set-row.workout-set, .set-head.workout-set { grid-template-columns: 30px minmax(0, 1fr) 60px 44px; gap: 6px; }
+.check-btn {
+  width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--border); border-radius: 50%;
+  background: var(--surface); color: transparent;
+  cursor: pointer; touch-action: manipulation; padding: 0;
+}
+.check-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.set-row.done .check-btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.set-row.done .num-input, .set-row.done .reps-input { background: var(--accent-soft); }
+
+/* Banner über der Tab-Leiste */
+.workout-banner {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px;
+  padding: 8px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
+  background: var(--accent); color: var(--on-accent);
+  text-decoration: none; font-size: 15px;
+  z-index: 10;
+}
+.workout-banner .banner-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workout-banner .banner-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.banner-dot { width: 10px; height: 10px; border-radius: 50%; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* ---------- Verlauf ---------- */
+
+.history-list { display: grid; gap: 12px; }
+.history-card { display: block; color: inherit; text-decoration: none; padding: 12px 14px; }
+.history-card:active { background: var(--surface-2); }
+.history-head { display: flex; align-items: center; gap: 8px; }
+.history-head .grow { flex: 1; min-width: 0; }
+.history-head .title { font-weight: 650; font-size: 17px; }
+.history-head .sub { color: var(--text-2); font-size: 14px; }
+.history-exercises { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); display: grid; gap: 4px; font-size: 14px; }
+.history-exercises li { display: flex; gap: 8px; justify-content: space-between; }
+.history-exercises .ex-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-exercises .ex-sets { color: var(--text-2); text-align: right; flex: none; max-width: 62%; }
+
+.history-entry { padding: 12px 14px; margin-top: 12px; }
+.history-entry .title { font-weight: 650; font-size: 17px; margin-bottom: 6px; }
+.history-set { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; min-height: 36px; border-top: 1px solid var(--border); }
+.history-set .vals { font-weight: 600; font-variant-numeric: tabular-nums; }
+.history-set .target { display: block; font-weight: 400; font-size: 12px; color: var(--text-2); }
+.history-set .state { font-size: 13px; color: var(--text-2); }
+.history-set .state svg { width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.history-set.missed .vals { color: var(--text-2); }
+
+.notice.info { background: var(--accent-soft); color: var(--accent); }
+.notice.info svg { fill: currentColor; stroke: none; }
 
 /* ---------- Vorschläge ---------- */
 

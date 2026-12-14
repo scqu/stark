@@ -2,8 +2,9 @@
 
 import { setContext, setTitle, navigate, registerFlusher } from '../core.js';
 import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
+import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
 import { makeSortable } from '../sortable.js';
+import { startWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
 const WEIGHT_STEP = 0.5;
 
@@ -32,7 +33,8 @@ export async function renderList(page) {
   const list = html('<ul class="list" id="plan-list"></ul>');
   for (const p of plans) {
     list.appendChild(html(`
-      <li data-plan-id="${esc(p.id)}">
+      <li class="list-row" data-plan-id="${esc(p.id)}">
+        <button type="button" class="play-btn" data-action="play" aria-label="Training „${esc(p.name)}“ starten">${icons.play}</button>
         <a class="list-item" href="#/plaene/${esc(p.id)}">
           <div class="grow">
             <div class="title">${esc(p.name)}</div>
@@ -43,6 +45,33 @@ export async function renderList(page) {
       </li>`));
   }
   page.appendChild(list);
+
+  list.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action="play"]');
+    if (!btn) return;
+    const plan = plans.find(p => p.id === btn.closest('[data-plan-id]').dataset.planId);
+    if (plan) await playPlan(plan);
+  });
+}
+
+/** Startet ein Training. Läuft schon eins, gibt es nur einen Hinweis. */
+async function playPlan(plan) {
+  const running = await getActiveWorkout();
+  if (running) {
+    const go = await choiceDialog({
+      title: 'Es läuft bereits ein Training',
+      message: `„${running.planName}“ läuft seit ${formatDuration(elapsed(running))}. Beende es zuerst, bevor du ein neues startest.`,
+      buttons: [
+        { label: 'Zum laufenden Training', value: true, style: 'primary' },
+        { label: 'OK', value: false, style: 'plain' },
+      ],
+    });
+    if (go) navigate('#/training');
+    return;
+  }
+  const exById = new Map((await listExercises()).map(e => [e.id, e]));
+  const { workout } = await startWorkout(plan, exById);
+  if (workout) navigate('#/training');
 }
 
 async function createPlan() {

@@ -299,7 +299,65 @@ async function touchDrag(page, client, fromSel, toY) {
     const v = await page.evaluate(() => self.APP_VERSION);
     const keys = await page.evaluate(async () => (await caches.keys()).join(','));
     check('Update: neue Version wird automatisch übernommen', v === '9.9.9' && keys === 'stark-9.9.9', `Version ${v}, Caches ${keys}`);
-    overrides.clear();
+    // Overrides bleiben aktiv, sonst würde der Service Worker mitten im Test zurück-„aktualisieren“.
+
+    // ---------- Training ausführen ----------
+    await page.goto(BASE + '#/plaene');
+    await page.reload();
+    await page.waitForSelector('#plan-list [data-action=play]');
+    await page.click('#plan-list [data-action=play]');
+    await page.waitForSelector('#workout-entries');
+    check('Play-Button startet Training aus dem Plan', page.url().endsWith('#/training') && (await page.$$('#workout-entries > .plan-item')).length === 2);
+    const e1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');
+    check('Sollwerte sind im Training vorausgefüllt', (await e1.nth(0).locator('[data-field=weight]').inputValue()) === '62,5' && (await e1.nth(0).locator('[data-field=reps]').inputValue()) === '8');
+    await e1.nth(0).locator('[data-action=toggle-done]').click();
+    await e1.nth(1).locator('[data-field=weight]').fill('65');
+    await e1.nth(1).locator('[data-action=toggle-done]').click();
+    await page.click('[data-action=add-entry]');
+    await page.click('.sheet [data-action=create-exercise]');
+    await page.fill('#prompt-input', 'Seitheben');
+    await page.click('.dialog button[type=submit]');
+    await page.waitForSelector('#workout-entries > .plan-item:nth-child(3)');
+    check('Übung im Training hinzufügen', (await page.textContent('#workout-entries')).includes('Seitheben'));
+    await page.waitForTimeout(500);
+    check('Stoppuhr läuft', /^\d+:\d\d$/.test((await page.textContent('[data-timer]')).trim()));
+
+    await page.goto(BASE + '#/uebungen');
+    await page.waitForSelector('#exercise-list');
+    check('Banner über der Tab-Leiste zeigt laufendes Training', await page.isVisible('#workout-banner') && (await page.textContent('#workout-banner')).includes('Push A'));
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('#plan-list [data-action=play]');
+    await page.click('#plan-list [data-action=play]');
+    await page.waitForSelector('.dialog');
+    check('Zweites Training: nur Hinweis, dass schon eins läuft', (await page.textContent('.dialog')).includes('läuft bereits'));
+    await page.click('.dialog button:has-text("OK")');
+    const activeCount = await idb(page, async (all) => (await all('workouts')).filter(w => w.status === 'active').length);
+    check('Immer nur ein aktives Training', activeCount === 1);
+
+    await page.reload();
+    await page.click('#workout-banner');
+    await page.waitForSelector('#workout-entries');
+    const r1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');
+    check('Training übersteht Neuladen (automatisch gespeichert)',
+      (await r1.nth(1).locator('[data-field=weight]').inputValue()) === '65' && (await r1.nth(1).getAttribute('class')).includes('done') && (await page.$$('#workout-entries > .plan-item')).length === 3);
+
+    await page.click('[data-action=finish]');
+    await page.click('.dialog button:has-text("Training beenden")');
+    await page.waitForSelector('.history-entry');
+    const planAfter = (await idb(page, async (all) => all('plans')))[0];
+    const ps = planAfter.items[0].sets;
+    check('Beenden übernimmt abgehakte Werte als Sollwerte, nicht abgehakte bleiben',
+      ps[0].weight === 62.5 && ps[0].reps === 8 && ps[1].weight === 65 && ps[1].reps === 10 && ps[2].weight === 0 && planAfter.items.length === 2,
+      JSON.stringify(ps));
+    const wo = (await idb(page, async (all) => all('workouts')))[0];
+    check('Verlauf speichert alte Sollwerte und tatsächliche Werte', wo.status === 'finished' && wo.entries[0].sets[1].targetWeight === 1 && wo.entries[0].sets[1].weight === 65 && wo.entries[0].sets[2].done === false);
+    check('Detail zeigt nicht gemachte Sätze', (await page.textContent('.page')).includes('nicht gemacht'));
+    await page.goto(BASE + '#/verlauf');
+    await page.waitForSelector('#history-list');
+    const hist = await page.textContent('#history-list');
+    check('Verlauf-Liste zeigt Plan, Übungen und Werte', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('65 kg × 10') && hist.includes('Seitheben'));
+    check('Verlauf-Einträge sind nicht löschbar', !(await page.$('.page [data-action*="delete"], .page [aria-label*="löschen"]')));
+    check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
 
     // ---------- Backup-Erinnerung ----------
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 20 * 86400000).toISOString() }));

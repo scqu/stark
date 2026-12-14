@@ -109,6 +109,7 @@ export async function renderSettings(page) {
       toast('Import fehlgeschlagen');
       return;
     }
+    window.dispatchEvent(new CustomEvent('stark:workout-changed'));
     toast(mode === 'replace' ? 'Daten ersetzt' : 'Daten zusammengeführt');
     rerender();
   });
