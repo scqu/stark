@@ -297,7 +297,7 @@ export async function renderWorkout(page) {
       workout.entries.push(newEntry(ex));
       renderEntries();
       scheduleSave(0);
-      listEl.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      listEl.lastElementChild?.scrollIntoView({ block: 'center' });
       toast(`${ex.name} hinzugefügt`);
     };
     content.addEventListener('click', async (e) => {

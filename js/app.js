@@ -110,7 +110,7 @@ document.getElementById('suggest-btn').addEventListener('click', () => {
 // Tab erneut antippen: zurück zur Hauptseite des Tabs
 document.querySelectorAll('.tab').forEach(tab => {
   tab.addEventListener('click', (e) => {
-    if (location.hash === tab.getAttribute('href')) { e.preventDefault(); viewEl.scrollTo({ top: 0, behavior: 'smooth' }); }
+    if (location.hash === tab.getAttribute('href')) { e.preventDefault(); viewEl.scrollTo({ top: 0 }); }
   });
 });
 

@@ -358,7 +358,7 @@ export async function renderEditor(page, [planId]) {
       updateContext();
       scheduleSave(0);
       const last = listEl.lastElementChild;
-      last?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      last?.scrollIntoView({ block: 'center' });
       toast(`${exById.get(exerciseId).name} hinzugefügt`);
     };
 
