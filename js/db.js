@@ -2,7 +2,8 @@
 //
 // Datenmodell (Schema-Version 1)
 // ------------------------------
-// exercises   { id, name, notes, createdAt, updatedAt }
+// exercises   { id, name, notes, record?, createdAt, updatedAt }
+//   record    { weight, reps, score, date, workoutId } – bester Satz aus dem Verlauf (abgeleitet, js/records.js)
 // plans       { id, name, items: PlanItem[], order?, hidden?, createdAt, updatedAt }
 //   order     Position in der Planliste (fehlt = hinten, nach Name); hidden = ausgeblendet
 //             (beide optional, alte Datensätze brauchen keine Migration)
@@ -135,10 +136,13 @@ export async function listExercises() {
 
 export async function saveExercise(ex) {
   const t = now();
+  // Rekord immer aus der Datenbank übernehmen (er wird nur von records.js berechnet)
+  const current = ex.id ? await get('exercises', ex.id) : null;
   const rec = {
     id: ex.id || uid('ex_'),
     name: String(ex.name || '').trim(),
     notes: String(ex.notes || ''),
+    ...(current && current.record ? { record: current.record } : {}),
     createdAt: ex.createdAt || t,
     updatedAt: t,
   };

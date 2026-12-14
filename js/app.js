@@ -11,6 +11,7 @@ import * as historyView from './views/history.js';
 import * as settingsView from './views/settings.js';
 import * as workoutView from './views/workout.js';
 import { getActiveWorkout, elapsed, formatDuration, restRemaining } from './workout.js';
+import { ensureRecords } from './records.js';
 
 // ---------- Router ----------
 
@@ -168,6 +169,7 @@ async function boot() {
   }
   if (!(await getMeta('firstUseAt'))) await setMeta('firstUseAt', now());
   requestPersistence();
+  await ensureRecords().catch(console.error); // einmalig: Rekorde aus dem bisherigen Verlauf
 
   // Hinweis nach einem Update
   const lastVersion = localStorage.getItem('stark.version');

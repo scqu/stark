@@ -1,12 +1,13 @@
 // Einstellungen: Vorschläge (erster Punkt), Datensicherung (Export/Import), App-Infos.
 
 import { setContext, setTitle, rerender, APP_VERSION, checkForUpdate, isDebug, setDebug } from '../core.js';
-import { listSuggestions, del, getMeta, put } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, copyText, formatDate, plural } from '../ui.js';
+import { listSuggestions, get, del, getMeta, put } from '../db.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, copyText, formatDate, plural } from '../ui.js';
 import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
 import { buildPrompt, describeContext, syncDoneSuggestions } from '../suggestions.js';
 import { getRestSeconds, setRestSeconds, formatDuration } from '../workout.js';
 import { reminderNotice } from './common.js';
+import { refreshRecords } from '../records.js';
 
 export async function renderSettings(page) {
   setTitle('Einstellungen');
@@ -101,6 +102,7 @@ export async function renderSettings(page) {
       toast('Import fehlgeschlagen');
       return;
     }
+    await refreshRecords().catch(console.error); // Rekorde passend zum importierten Verlauf
     window.dispatchEvent(new CustomEvent('stark:workout-changed'));
     toast(mode === 'replace' ? 'Daten ersetzt' : 'Daten zusammengeführt');
     rerender();
@@ -240,11 +242,12 @@ export async function renderSuggestions(page) {
     }
     if (btn.dataset.action === 'delete-suggestion') {
       const id = btn.closest('[data-suggestion-id]').dataset.suggestionId;
-      const ok = await confirmDialog({ title: 'Vorschlag löschen?', message: `${id} wird endgültig gelöscht.`, confirmLabel: 'Löschen', danger: true });
+      const ok = await confirmDialog({ title: 'Vorschlag löschen?', message: `${id} wird gelöscht.`, confirmLabel: 'Löschen', danger: true });
       if (!ok) return;
+      const snapshot = await get('suggestions', id);
       await del('suggestions', id);
-      toast('Vorschlag gelöscht');
       rerender();
+      undoToast('Vorschlag gelöscht', async () => { await put('suggestions', snapshot); rerender(); });
     }
     if (btn.dataset.action === 'sync-done') {
       const n = await syncDoneSuggestions();

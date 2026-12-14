@@ -1,8 +1,8 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
-import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebug } from '../core.js';
-import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
+import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebug, rerender, flushAll } from '../core.js';
+import { get, put, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden } from '../db.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { startWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
@@ -318,10 +318,21 @@ export async function renderEditor(page, [planId]) {
         confirmLabel: 'Entfernen', danger: true,
       });
       if (!ok) return;
+      const index = plan.items.indexOf(item);
       plan.items = plan.items.filter(i => i !== item);
       renderItems();
       updateContext();
-      scheduleSave(0);
+      dirty = true;
+      await saveNow();
+      undoToast(`${ex ? ex.name : 'Übung'} entfernt`, async () => {
+        await flushAll();
+        const current = await get('plans', plan.id);
+        if (!current) return;
+        const items = [...current.items];
+        items.splice(Math.min(index, items.length), 0, item);
+        await savePlan({ ...current, items });
+        rerender();
+      });
       return;
     }
     if (action === 'sets-plus') {
@@ -484,16 +495,19 @@ export async function renderEditor(page, [planId]) {
   page.querySelector('[data-action="delete-plan"]')?.addEventListener('click', async () => {
     const ok = await confirmDialog({
       title: 'Plan löschen?',
-      message: `„${plan.name}“ wird endgültig gelöscht. Die Übungen bleiben erhalten.`,
+      message: `„${plan.name}“ wird gelöscht. Die Übungen bleiben erhalten.`,
       confirmLabel: 'Plan löschen', danger: true,
     });
     if (!ok) return;
-    clearTimeout(saveTimer);
-    dirty = false;
+    await saveNow(); // letzter Stand für „Rückgängig“
     unregister();
+    const snapshot = await get('plans', plan.id);
     await del('plans', plan.id);
-    toast('Plan gelöscht');
     navigate('#/plaene', { replace: true });
+    undoToast('Plan gelöscht', async () => {
+      await put('plans', snapshot);
+      rerender();
+    });
   });
 
   const unbindNotes = bindNotesEditing(listEl, exById);
