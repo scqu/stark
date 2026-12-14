@@ -112,7 +112,7 @@ export async function renderSettings(page) {
         <label class="list-item">
           <div class="grow">
             <div class="title">Debug-Modus</div>
-            <div class="sub">Neue Pläne und Übungen anlegen, Trainings im Verlauf löschen</div>
+            <div class="sub">Neue Pläne und Übungen anlegen, Trainings löschen. Schaltet sich beim Schließen der App aus.</div>
           </div>
           <input type="checkbox" class="switch" role="switch" data-debug-toggle ${isDebug() ? 'checked' : ''} aria-label="Debug-Modus">
         </label>

@@ -11,6 +11,9 @@ const WEIGHT_STEP = 0.5;
 const countSets = (w) => w.entries.reduce((n, e) => n + e.sets.length, 0);
 const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
 
+const anyDone = (entry) => entry.sets.some(s => s.done);
+const allDone = (entry) => entry.sets.length > 0 && entry.sets.every(s => s.done);
+
 function hintHtml(set, entry) {
   const hint = repRangeHint(set.reps, entry.repMin, entry.repMax);
   return `<div class="set-hint" data-hint ${hint ? '' : 'hidden'}>${esc(hint)}</div>`;
@@ -146,8 +149,11 @@ export async function renderWorkout(page) {
           aria-label="Satz ${i + 1} ${s.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>
         ${hintHtml(s, entry)}
       </div>`).join('');
+    const range = formatRepRange(entry.repMin, entry.repMax);
+    const ex = exById.get(entry.exerciseId);
+    const notes = ex && ex.notes ? ex.notes.trim() : '';
     return `
-      <li class="plan-item ${entry.collapsed ? 'collapsed' : ''}" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
+      <li class="plan-item ${entry.collapsed ? 'collapsed' : ''} ${allDone(entry) ? 'all-done' : ''}" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
         <div class="plan-item-head">
           <button type="button" class="drag-handle" aria-label="${esc(entry.exerciseName)} verschieben">${icons.grip}</button>
           <button type="button" class="collapse-btn" data-action="toggle-collapse" aria-expanded="${!entry.collapsed}"
@@ -155,13 +161,16 @@ export async function renderWorkout(page) {
             <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             <span class="grow">
               <span class="title" style="display:block">${esc(entry.exerciseName)}</span>
-              ${formatRepRange(entry.repMin, entry.repMax) ? `<span class="range-line" data-range-line>Wdh.-Bereich ${esc(formatRepRange(entry.repMin, entry.repMax))}</span>` : ''}
+              ${range ? `<span class="range-line" data-range-line>Wdh.-Bereich ${esc(range)}</span>` : ''}
               <span class="sub" style="display:block" data-summary>${esc(entrySummary(entry))}</span>
             </span>
           </button>
-          <button type="button" class="icon-btn danger" data-action="remove-entry" aria-label="${esc(entry.exerciseName)} aus dem Training entfernen">${icons.trash}</button>
+          ${notes ? `<button type="button" class="icon-btn" data-action="toggle-notes" aria-expanded="false" aria-label="Notizen zu ${esc(entry.exerciseName)} anzeigen">${icons.note}</button>` : ''}
+          <button type="button" class="icon-btn danger" data-action="remove-entry" ${anyDone(entry) ? 'hidden' : ''} aria-label="${esc(entry.exerciseName)} aus dem Training entfernen">${icons.trash}</button>
         </div>
+        ${notes ? `<div class="entry-notes" data-notes hidden>${esc(notes)}</div>` : ''}
         <div class="plan-item-body">
+          ${range ? `<div class="range-line body-range">Wdh.-Bereich ${esc(range)}</div>` : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>'}
           <div class="sets-count">
             <span class="label">Sätze</span>
             <div class="stepper">
@@ -193,6 +202,11 @@ export async function renderWorkout(page) {
   const findEntry = (el) => {
     const li = el.closest('[data-entry-id]');
     return li ? { li, entry: workout.entries.find(e => e.id === li.dataset.entryId) } : {};
+  };
+  // Fertige Übung grau; Löschen nur, solange noch kein Satz erledigt ist
+  const updateDoneState = (li, entry) => {
+    li.classList.toggle('all-done', allDone(entry));
+    li.querySelector('[data-action="remove-entry"]').hidden = anyDone(entry);
   };
   const setOf = (entry, el) => {
     const row = el.closest('[data-set-index]');
@@ -226,6 +240,12 @@ export async function renderWorkout(page) {
     if (!entry) return;
     const action = btn.dataset.action;
 
+    if (action === 'toggle-notes') {
+      const box = li.querySelector('[data-notes]');
+      box.hidden = !box.hidden;
+      btn.setAttribute('aria-expanded', String(!box.hidden));
+      return;
+    }
     if (action === 'toggle-collapse') {
       entry.collapsed = !entry.collapsed;
       li.classList.toggle('collapsed', entry.collapsed);
@@ -249,7 +269,8 @@ export async function renderWorkout(page) {
       row.classList.toggle('done', set.done);
       btn.setAttribute('aria-pressed', String(set.done));
       updateSummary(li, entry);
-      if (set.done && entry.sets.every(x => x.done)) advanceFrom(entry);
+      updateDoneState(li, entry);
+      if (set.done && allDone(entry)) advanceFrom(entry);
       scheduleSave(0);
       return;
     }

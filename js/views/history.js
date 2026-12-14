@@ -1,6 +1,6 @@
 // Verlauf: beendete Trainings. Werte erst in der Detailansicht; Löschen nur im Debug-Modus.
 
-import { setContext, setTitle, navigate, isDebug } from '../core.js';
+import { setContext, setTitle, navigate, isDebug, rerender } from '../core.js';
 import { esc, html, formatKg, plural, icons, confirmDialog, toast } from '../ui.js';
 import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
@@ -33,10 +33,12 @@ export async function renderHistory(page) {
     return;
   }
 
+  const debug = isDebug();
   const list = html('<div class="history-list" id="history-list"></div>');
   for (const w of workouts) {
     list.appendChild(html(`
-      <a class="card history-card" href="#/verlauf/${esc(w.id)}" data-workout-id="${esc(w.id)}">
+      <div class="history-item" data-workout-id="${esc(w.id)}">
+      <a class="card history-card" href="#/verlauf/${esc(w.id)}">
         <div class="history-head">
           <div class="grow">
             <div class="title">${esc(w.planName)}</div>
@@ -47,9 +49,17 @@ export async function renderHistory(page) {
         <ul class="history-exercises">
           ${w.entries.map(e => `<li><span class="ex-name">${esc(e.exerciseName)}</span></li>`).join('')}
         </ul>
-      </a>`));
+      </a>
+      ${debug ? `<button type="button" class="icon-btn danger history-del" data-action="delete-workout" aria-label="Training „${esc(w.planName)}“ löschen">${icons.trash}</button>` : ''}
+      </div>`));
   }
   page.appendChild(list);
+  list.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action="delete-workout"]');
+    if (!btn) return;
+    const w = workouts.find(x => x.id === btn.closest('[data-workout-id]').dataset.workoutId);
+    if (w && await confirmDelete(w)) rerender();
+  });
   page.appendChild(html(`<p class="muted small mt" style="text-align:center">${plural(workouts.length, 'Training', 'Trainings')}</p>`));
 }
 
@@ -100,14 +110,18 @@ export async function renderHistoryDetail(page, [id]) {
     </div>`);
   page.appendChild(del);
   del.querySelector('button').addEventListener('click', async () => {
-    const ok = await confirmDialog({
-      title: 'Training löschen?',
-      message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird endgültig aus dem Verlauf gelöscht. Die Sollwerte im Plan bleiben unverändert.`,
-      confirmLabel: 'Löschen', danger: true,
-    });
-    if (!ok) return;
-    await deleteWorkout(w.id);
-    toast('Training gelöscht');
-    navigate('#/verlauf', { replace: true });
+    if (await confirmDelete(w)) navigate('#/verlauf', { replace: true });
   });
+}
+
+async function confirmDelete(w) {
+  const ok = await confirmDialog({
+    title: 'Training löschen?',
+    message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird endgültig aus dem Verlauf gelöscht. Die Sollwerte im Plan bleiben unverändert.`,
+    confirmLabel: 'Löschen', danger: true,
+  });
+  if (!ok) return false;
+  await deleteWorkout(w.id);
+  toast('Training gelöscht');
+  return true;
 }

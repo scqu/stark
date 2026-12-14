@@ -123,10 +123,12 @@ export async function checkForUpdate() {
 
 // ---------- Debug-Modus ----------
 // Schaltet selten gebrauchte Funktionen frei (neue Pläne/Übungen anlegen, Trainings löschen).
+// Gilt nur bis zum Schließen der App (sessionStorage): Standard ist immer „aus“.
 const DEBUG_KEY = 'stark.debug';
+try { localStorage.removeItem(DEBUG_KEY); } catch { /* alter Speicherort bis 1.1.7 */ }
 export function isDebug() {
-  try { return localStorage.getItem(DEBUG_KEY) === '1'; } catch { return false; }
+  try { return sessionStorage.getItem(DEBUG_KEY) === '1'; } catch { return false; }
 }
 export function setDebug(on) {
-  try { if (on) localStorage.setItem(DEBUG_KEY, '1'); else localStorage.removeItem(DEBUG_KEY); } catch { /* ignorieren */ }
+  try { if (on) sessionStorage.setItem(DEBUG_KEY, '1'); else sessionStorage.removeItem(DEBUG_KEY); } catch { /* ignorieren */ }
 }
