@@ -327,6 +327,11 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   justify-content: center;
   padding: 18vh 0 8vh;
 }
+.backup-types { border: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 2px; }
+.backup-types legend { padding: 0 0 4px; }
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.check-row input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
+.check-row input:disabled + span { color: var(--text-2); }
 .hero.hero-small { padding: 3vh 0 2vh; }
 .hero.hero-small .hero-dumbbell { width: 84px; }
 .start-card { display: block; padding: 14px 16px; margin-bottom: 12px; color: inherit; text-decoration: none; }

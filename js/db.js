@@ -277,13 +277,14 @@ export async function exportAll() {
 
 /**
  * Schreibt importierte Daten.
- * mode 'replace': bestehende Daten werden vollständig ersetzt.
+ * mode 'replace': bestehende Daten der enthaltenen Datenarten werden vollständig ersetzt.
  * mode 'merge'  : Datensätze mit gleicher ID werden überschrieben, alle anderen bleiben.
  */
-export async function importAll(data, mode) {
+export async function importAll(data, mode, include = DATA_STORES) {
   const db = await openDB();
   const tx = db.transaction(DATA_STORES, 'readwrite');
   for (const name of DATA_STORES) {
+    if (!include.includes(name)) continue; // nicht im (Teil-)Backup: unverändert lassen
     const store = tx.objectStore(name);
     if (mode === 'replace') store.clear();
     for (const rec of data[name] || []) store.put(rec);

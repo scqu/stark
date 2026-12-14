@@ -33,7 +33,7 @@ export async function renderStart(page) {
     ? `Serie: ${plural(st.streak, 'Woche', 'Wochen')} in Folge geschafft`
     : 'Noch keine Serie – erreiche dein Wochenziel';
   page.appendChild(html(`
-    <a class="card start-card week-goal ${st.reached ? 'reached' : ''}" href="#/einstellungen" data-week-goal>
+    <a class="card start-card week-goal ${st.reached ? 'reached' : ''}" href="#/plaene" data-week-goal>
       <div class="start-label">Wochenziel</div>
       <div class="week-value"><strong data-week-count>${st.thisWeek}</strong> von ${plural(st.goal, 'Training', 'Trainings')} diese Woche</div>
       <div class="progress-track" role="progressbar" aria-label="Wochenziel" aria-valuemin="0" aria-valuemax="${st.goal}" aria-valuenow="${Math.min(st.thisWeek, st.goal)}">

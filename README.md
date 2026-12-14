@@ -112,7 +112,8 @@ GitHub enthält **nur den Programmcode** der App. Deine persönlichen Daten blei
 
 Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst oder Safari-Daten entfernst, sind sie weg. Deshalb:
 
-- **Einstellungen → Exportieren** erstellt eine Datei `stark-backup-JJJJ-MM-TT.json` mit allen Übungen, Plänen und Vorschlägen und öffnet das iOS-Teilen-Menü. Wähle z. B. **In Dateien sichern** → iCloud Drive.
+- **Einstellungen → Exportieren** erstellt eine Datei `stark-backup-JJJJ-MM-TT.json` mit allen Übungen, Plänen, Trainings und Vorschlägen und öffnet das iOS-Teilen-Menü. Wähle z. B. **In Dateien sichern** → iCloud Drive.
+- Unter **Was sichern?** wählst du die Datenarten aus (Übungen, Trainingspläne, Trainings, Vorschläge). Pläne nehmen ihre Übungen immer mit. Ein Teil-Backup heißt z. B. `stark-backup-JJJJ-MM-TT-uebungen-plaene.json`. Beim Import ersetzt oder ergänzt es nur die enthaltenen Datenarten. Die 14-Tage-Erinnerung setzt nur ein vollständiges Backup zurück.
 - **Einstellungen → Importieren** liest so eine Datei wieder ein. Die Datei wird vorher geprüft. Du entscheidest dann, ob deine bestehenden Daten **ersetzt** oder mit dem Backup **zusammengeführt** werden.
 - Ist das letzte Backup länger als **14 Tage** her, zeigt die App auf dem Start- und Einstellungsbildschirm einen Hinweis.
 - Beim Start bittet die App das System um dauerhaften Speicher (`navigator.storage.persist()`).
@@ -204,7 +205,7 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (123 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (128 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
