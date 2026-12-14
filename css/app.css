@@ -4,6 +4,7 @@
 :root {
   --accent: #7c3aed;
   --accent-strong: #6425d0;
+  --logo: #dc2626;
   --accent-soft: #f1eafe;
   --on-accent: #ffffff;
   --bg: #ffffff;
@@ -329,12 +330,12 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   font-size: 64px;
   font-weight: 800;
   letter-spacing: -0.04em;
-  color: var(--accent);
+  color: var(--logo);
 }
 .hero-dumbbell {
   width: 120px;
   height: auto;
-  fill: var(--accent);
+  fill: var(--logo);
 }
 
 /* ---------- Übungen ---------- */
@@ -530,7 +531,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   border: 0; background: transparent; text-align: left; cursor: pointer;
 }
 .collapse-btn .grow { flex: 1; min-width: 0; }
-.collapse-btn .chev { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.collapse-btn .chev { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .plan-item.collapsed .collapse-btn .chev { transform: rotate(-90deg); }
 .plan-item.collapsed .plan-item-body { display: none; }
 
@@ -542,7 +543,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .progress { margin-top: 10px; }
 .progress-track { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
-.progress-fill { height: 100%; width: 0; border-radius: 5px; background: var(--accent); transition: width .25s ease; }
+.progress-fill { height: 100%; width: 0; border-radius: 5px; background: var(--accent); }
 .progress-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-top: 4px; }
 .progress-label .pct { color: var(--accent); }
 
@@ -622,7 +623,6 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   align-items: flex-end;
   justify-content: center;
   background: rgba(0,0,0,.4);
-  animation: fade-in .18s ease-out;
 }
 .overlay.center { align-items: center; padding: 24px; }
 
@@ -635,7 +635,6 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   background: var(--bg);
   border-radius: 18px 18px 0 0;
   padding: 8px calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
-  animation: slide-up .22s cubic-bezier(.2,.8,.2,1);
 }
 .sheet-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--border); margin: 0 auto 8px; }
 .sheet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -649,15 +648,10 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   border-radius: 18px;
   padding: 20px;
   box-shadow: var(--shadow-lift);
-  animation: pop-in .18s ease-out;
 }
 .dialog h2 { margin: 0 0 8px; font-size: 18px; }
 .dialog .dialog-msg { color: var(--text-2); margin: 0 0 18px; white-space: pre-line; }
 .dialog .dialog-actions { display: grid; gap: 8px; }
-
-@keyframes fade-in { from { opacity: 0; } }
-@keyframes slide-up { from { transform: translateY(40%); opacity: .4; } }
-@keyframes pop-in { from { transform: scale(.94); opacity: 0; } }
 
 /* ---------- Toast ---------- */
 
@@ -679,11 +673,6 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   font-size: 15px;
   font-weight: 550;
   box-shadow: var(--shadow-lift);
-  animation: pop-in .18s ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 /* Etwas mehr Luft auf größeren Bildschirmen */

@@ -6,7 +6,7 @@
 //
 // Aufruf (Node.js + Playwright nötig):  node tests/selbsttest.js
 
-/* global window, self, document, indexedDB, caches, getComputedStyle -- werden nur in page.evaluate() im Browser verwendet */
+/* global window, self, document, indexedDB, caches, getComputedStyle, CSSKeyframesRule -- werden nur in page.evaluate() im Browser verwendet */
 
 const http = require('http');
 const fs = require('fs');
@@ -99,6 +99,12 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE);
     await page.waitForSelector('.wordmark');
     check('Startseite zeigt Schriftzug „Stark“', (await page.textContent('.wordmark')) === 'Stark');
+    check('Logo (Schriftzug und Hantel) ist rot', await page.evaluate(() =>
+      getComputedStyle(document.querySelector('.wordmark')).color === 'rgb(220, 38, 38)' &&
+      getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(220, 38, 38)'));
+    check('Keine Animationen oder Übergänge im CSS', await page.evaluate(() =>
+      [...document.styleSheets].every(sh => [...sh.cssRules].every(r =>
+        !(r instanceof CSSKeyframesRule) && !/(^|[^-])(animation|transition)\s*:/.test(r.cssText)))));
     await waitForController(page);
     const cached = await page.evaluate(async () => (await caches.keys()).join(','));
     check('Service Worker aktiv und Dateien gecacht', cached.includes('stark-1.'), cached);
