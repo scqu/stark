@@ -706,3 +706,16 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { left: 22px; }
+
+/* Pausentimer im Training */
+.rest-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 8px; padding: 6px 6px 6px 14px;
+  border-radius: var(--radius); background: var(--accent-soft); color: var(--accent);
+}
+.rest-text { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rest-bar.rest-over { background: var(--accent); color: var(--on-accent); }
+.rest-bar.rest-over .rest-skip { color: var(--on-accent); }
+.rest-skip { min-height: 36px; }
+.rest-value { min-width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
+.workout-banner.resting .banner-time { background: var(--on-accent); color: var(--accent); padding: 2px 8px; border-radius: 8px; }
