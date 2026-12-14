@@ -1,0 +1,3 @@
+# Persönliche Daten gehören nicht ins Repository
+stark-backup-*.json
+*.backup.json

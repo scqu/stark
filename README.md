@@ -9,11 +9,12 @@ Persönliche Fitness-App als Progressive Web App (PWA) fürs iPhone. Läuft komp
 ## Inhalt
 
 1. [Anleitung: Vom Ordner zur App auf dem iPhone](#anleitung-vom-ordner-zur-app-auf-dem-iphone)
-2. [Daten sichern](#daten-sichern)
-3. [Vorschläge und Updates](#vorschläge-und-updates)
-4. [Projektaufbau](#projektaufbau)
-5. [Datenmodell](#datenmodell)
-6. [Selbsttest](#selbsttest)
+2. [Datenschutz: Was auf GitHub liegt](#datenschutz-was-auf-github-liegt)
+3. [Daten sichern](#daten-sichern)
+4. [Vorschläge und Updates](#vorschläge-und-updates)
+5. [Projektaufbau](#projektaufbau)
+6. [Datenmodell](#datenmodell)
+7. [Selbsttest](#selbsttest)
 
 ---
 
@@ -24,7 +25,7 @@ Du brauchst nur einen Browser (am PC oder am iPhone) und ein kostenloses GitHub-
 ### Schritt 1: GitHub-Account anlegen
 
 1. Öffne <https://github.com/signup>.
-2. Gib E-Mail-Adresse, Passwort und einen Benutzernamen ein (z. B. `julian-fit`). Der Benutzername taucht später in der Adresse deiner App auf.
+2. Gib E-Mail-Adresse, Passwort und einen Benutzernamen ein (z. B. `max-fit`). Der Benutzername taucht später in der Adresse deiner App auf.
 3. Bestätige deine E-Mail-Adresse über den Code, den GitHub dir schickt.
 
 > Hast du schon ein Konto, überspringe diesen Schritt.
@@ -87,6 +88,23 @@ css/  icons/  js/  tests/  index.html  manifest.json  sw.js  version.js  suggest
 4. Öffne Stark erneut vom Home-Bildschirm. Die App muss normal starten und deine Testübung zeigen.
 5. Unter **Einstellungen → App** sollte bei „Offline bereit“ **ja** stehen.
 6. Flugmodus wieder ausschalten.
+
+---
+
+## Datenschutz: Was auf GitHub liegt
+
+GitHub enthält **nur den Programmcode** der App. Deine persönlichen Daten bleiben auf deinem iPhone:
+
+| Daten | Wo gespeichert | Auf GitHub? |
+| --- | --- | --- |
+| Übungen, Pläne, Sollwerte | IndexedDB auf dem iPhone | nein |
+| Vorschläge (Text, Kontext) | IndexedDB auf dem iPhone | nein, nur die **IDs** erledigter Vorschläge in `suggestions-done.json` |
+| Backups (`stark-backup-….json`) | wo du sie im Teilen-Menü ablegst | nein (`.gitignore` verhindert versehentliches Hochladen) |
+
+- Die App sendet nichts. Sie **lädt** nur ihre eigenen Dateien und `suggestions-done.json` von GitHub Pages.
+- Der kopierte Prompt für Claude Code enthält keine Namen deiner Übungen oder Pläne (sie werden durch „…“ ersetzt), nur Bildschirm und deinen Vorschlagstext.
+- Claude Code hat die Anweisung (`CLAUDE.md` und im Prompt), keine persönlichen Daten ins Repository, in Commits oder in Pull Requests zu schreiben.
+- Lade Backup-Dateien nie in das Repository hoch. Das Repository ist öffentlich.
 
 ---
 
@@ -170,11 +188,12 @@ Jeder Planeintrag hat eine eigene stabile `id`. Dadurch kann das Protokoll spät
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (33 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (35 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
 - **Löschwarnung:** Warnung nennt den betroffenen Plan, Abbrechen ändert nichts, Löschen entfernt die Übung auch aus dem Plan
+- **Datenschutz:** App sendet keine Daten, Prompt enthält keine Namen von Übungen oder Plänen
 - außerdem Drag & Drop (Maus und Touch), Sollwerte, Vorschläge mit Kontext, Prompt kopieren, `suggestions-done.json`, automatisches Update, Backup-Erinnerung
 
 Aufruf (Node.js und Playwright nötig):
