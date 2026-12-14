@@ -327,13 +327,6 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   justify-content: center;
   padding: 18vh 0 8vh;
 }
-.wordmark {
-  margin: 0;
-  font-size: 64px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  color: var(--accent);
-}
 .hero-dumbbell {
   width: 120px;
   height: auto;
@@ -470,6 +463,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   -webkit-appearance: none; appearance: none;
 }
 .reps-input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.notes-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 
 /* Sortieren per Drag & Drop */
 .plan-items.sorting .plan-item-body { display: none; }
@@ -506,6 +500,12 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   cursor: pointer; touch-action: manipulation;
 }
 .play-btn:active { background: var(--accent-strong); }
+/* Debug-Modus: Pläne sortieren und ausblenden */
+#plan-list.no-reorder .drag-handle { display: none; }
+#plan-list.reorder .play-btn, #plan-list.reorder [data-action="toggle-hidden"] { display: none; }
+#plan-list.sorting { -webkit-user-select: none; user-select: none; }
+#plan-list .list-row.dragging { position: fixed; z-index: 50; background: var(--surface); box-shadow: var(--shadow-lift); pointer-events: none; }
+#plan-list .list-row.is-hidden .list-item, #plan-list .list-row.is-hidden .play-btn { opacity: .45; }
 .play-btn svg { width: 20px; height: 20px; fill: currentColor; margin-left: 2px; }
 
 /* ---------- Aktives Training ---------- */

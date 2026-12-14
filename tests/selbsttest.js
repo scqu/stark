@@ -97,11 +97,11 @@ async function touchDrag(page, client, fromSel, toY) {
   try {
     // ---------- Start & Service Worker ----------
     await page.goto(BASE);
-    await page.waitForSelector('.wordmark');
-    check('Startseite zeigt Schriftzug „Stark“', (await page.textContent('.wordmark')) === 'Stark');
-    check('Logo (Schriftzug und Hantel) in Akzentfarbe Lila', await page.evaluate(() =>
-      getComputedStyle(document.querySelector('.wordmark')).color === 'rgb(124, 58, 237)' &&
+    await page.waitForSelector('.hero-dumbbell');
+    check('Startseite ohne Schriftzug „Stark“, nur Hantel', !(await page.$('.wordmark')) && !(await page.textContent('#view')).includes('Stark'));
+    check('Hantel in Akzentfarbe Lila', await page.evaluate(() =>
       getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(124, 58, 237)'));
+    check('Ohne Debug-Modus: keine Glühbirne für Vorschläge', !(await page.isVisible('#suggest-btn')));
     check('Tab-Leiste nur Start, Pläne, Verlauf', await page.evaluate(() =>
       [...document.querySelectorAll('.tabbar .tab')].map(t => t.dataset.tab).join() === 'start,plaene,verlauf'));
     check('Kopfleiste: Vorschlag oben links, Einstellungen oben rechts', await page.evaluate(() =>
@@ -126,6 +126,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/einstellungen');
     await page.click('[data-debug-toggle]');
     check('Debug-Modus in den Einstellungen einschaltbar', await page.evaluate(() => sessionStorage.getItem('stark.debug') === '1'));
+    check('Debug-Modus: Glühbirne für Vorschläge sichtbar', await page.isVisible('#suggest-btn'));
     const fresh = await ctx.newPage(); // App neu geöffnet: Debug-Modus wieder aus
     await fresh.goto(BASE + '#/einstellungen');
     await fresh.waitForSelector('[data-debug-toggle]');
@@ -192,6 +193,8 @@ async function touchDrag(page, client, fromSel, toY) {
     const pNotesHidden = !(await firstItem.locator('[data-notes]').isVisible());
     await firstItem.locator('[data-action=toggle-notes]').click();
     const pNotes = firstItem.locator('[data-notes-input]');
+    await pNotes.focus();
+    check('Notizfeld beim Bearbeiten lila umrandet (nicht blau)', await pNotes.evaluate(el => getComputedStyle(el).outlineColor === 'rgb(124, 58, 237)'));
     const pNotesShown = await pNotes.isVisible() && (await pNotes.inputValue()) === 'Schulterblätter zusammen';
     await pNotes.fill('Zeile 1\nZeile 2\nZeile 3\nZeile 4\nZeile 5\nZeile 6\nZeile 7');
     check('Notizfeld wächst mit dem Text (alles sichtbar)', await pNotes.evaluate(el => el.scrollHeight <= el.clientHeight + 2 && el.clientHeight > 120));
@@ -336,8 +339,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.screenshot({ path: path.join(require('os').tmpdir(), 'stark-offline.png') }).catch(() => {});
     const p3 = await ctx.newPage(); // neuer Tab, wie ein Kaltstart vom Home-Bildschirm
     await p3.goto(BASE);
-    await p3.waitForSelector('.wordmark');
-    check('Offline: Kaltstart in neuem Tab', (await p3.textContent('.wordmark')) === 'Stark');
+    await p3.waitForSelector('.hero-dumbbell');
+    check('Offline: Kaltstart in neuem Tab', await p3.isVisible('.hero-dumbbell'));
     await p3.close();
     await ctx.setOffline(false);
 
@@ -362,7 +365,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
     await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting), null, { timeout: 15000 }).catch(() => {});
     await page.reload();
-    await page.waitForSelector('.wordmark');
+    await page.waitForSelector('.hero-dumbbell');
     await page.waitForTimeout(500);
     const vWait = await page.evaluate(() => self.APP_VERSION);
     check('Update: neue Version wartet ohne Knopfdruck', vWait === oldVersion && await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting)), `Version ${vWait}`);
@@ -505,6 +508,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('#workout-entries [data-range-line]');
     await page.waitForTimeout(2500);
     check('Pause läuft bei geschlossener App weiter und meldet das Ende', (await page.textContent('[data-rest-text]')).includes('vorbei'));
+    check('Pause: Überspringen mittig zwischen −15 und +15', await page.$$eval('[data-rest] .rest-actions > button', els => els.map(e => e.dataset.action).join() === 'rest-minus,skip-rest,rest-plus'));
     await page.click('[data-action=skip-rest]');
     check('Pause lässt sich wegklicken', !(await page.isVisible('[data-rest]')));
     check('Wiederholungsbereich wird aus dem Plan nachgetragen', (await page.textContent('#workout-entries [data-range-line]')).includes('9–12'));
@@ -549,8 +553,47 @@ async function touchDrag(page, client, fromSel, toY) {
     const left = await idb(page, async (all) => ({ wo: (await all('workouts')).length, plan: (await all('plans'))[0] }));
     check('Training im Verlauf löschbar, Sollwerte bleiben', left.wo === 0 && left.plan.items[0].sets[1].weight === 65);
 
+    // ---------- Pläne sortieren und ausblenden (Debug) ----------
+    await idb(page, async (all, put) => {
+      const t = new Date().toISOString();
+      await put('plans', { id: 'pl_testzug', name: 'Zug B', items: [], createdAt: t, updatedAt: t });
+      await put('plans', { id: 'pl_testzzz', name: 'Zzz C', items: [], createdAt: t, updatedAt: t });
+    });
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('[data-action=toggle-plan-reorder]');
+    const planNames = () => page.$$eval('#plan-list > .list-row .title', els => els.map(e => e.textContent));
+    const plGripsHidden = await page.$$eval('#plan-list .drag-handle', els => els.length === 3 && els.every(el => getComputedStyle(el).display === 'none'));
+    await page.click('[data-action=toggle-plan-reorder]');
+    const plHandles = page.locator('#plan-list .drag-handle');
+    const ph2 = await plHandles.nth(2).boundingBox();
+    const ph1 = await plHandles.nth(1).boundingBox();
+    await page.mouse.move(ph2.x + ph2.width / 2, ph2.y + ph2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(ph2.x + ph2.width / 2, ph1.y - 5, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const dbOrder = await idb(page, async (all) => (await all('plans')).sort((a, b) => a.order - b.order).map(p => p.name).join());
+    check('Debug: Reihenfolge der Pläne per Drag & Drop änderbar', plGripsHidden && JSON.stringify(await planNames()) === JSON.stringify(['Push A', 'Zzz C', 'Zug B']) && dbOrder === 'Push A,Zzz C,Zug B', dbOrder);
+    await page.click('[data-action=toggle-plan-reorder]');
+    await page.reload();
+    await page.waitForSelector('#plan-list');
+    check('Plan-Reihenfolge bleibt nach Neustart', JSON.stringify(await planNames()) === JSON.stringify(['Push A', 'Zzz C', 'Zug B']));
+    await page.click('#plan-list [data-plan-id=pl_testzug] [data-action=toggle-hidden]');
+    await page.waitForTimeout(200);
+    const hiddenRec = await idb(page, async (all) => (await all('plans')).find(p => p.id === 'pl_testzug'));
+    check('Debug: Plan ausblendbar (bleibt grau sichtbar)', hiddenRec.hidden === true && await page.isVisible('#plan-list [data-plan-id=pl_testzug].is-hidden'));
+
     // Debug-Modus aus: Löschen und Anlegen verschwinden
     await page.evaluate(() => sessionStorage.removeItem('stark.debug'));
+    await page.reload(); // gleiche Route: neu laden, damit die Liste ohne Debug gezeichnet wird
+    await page.waitForSelector('#plan-list');
+    check('Debug aus: ausgeblendeter Plan fehlt, keine Sortier-/Ausblendknöpfe', !(await page.$('[data-plan-id=pl_testzug]')) && !!(await page.$('[data-plan-id=pl_testzzz]')) &&
+      !(await page.$('#plan-list [data-action=toggle-hidden], [data-action=toggle-plan-reorder]')) && !(await page.isVisible('#suggest-btn')));
+    await page.evaluate(async () => {
+      const db = await new Promise(r => { const q = indexedDB.open('stark'); q.onsuccess = () => r(q.result); });
+      await new Promise(r => { const tx = db.transaction('plans', 'readwrite'); tx.objectStore('plans').delete('pl_testzug'); tx.objectStore('plans').delete('pl_testzzz'); tx.oncomplete = r; });
+      db.close();
+    });
     await page.goto(BASE + '#/plaene');
     await page.waitForSelector('#plan-list');
     check('Debug aus: kein „Neuer Plan“', !(await page.$('[data-action=new-plan]')));
@@ -574,12 +617,12 @@ async function touchDrag(page, client, fromSel, toY) {
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 20 * 86400000).toISOString() }));
     await page.goto(BASE + '#/start');
     await page.reload();
-    await page.waitForSelector('.wordmark');
+    await page.waitForSelector('.hero-dumbbell');
     const rem = await page.$('[data-backup-reminder]');
     check('Backup-Erinnerung nach >14 Tagen', rem && (await rem.textContent()).includes('20 Tage'));
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date().toISOString() }));
     await page.reload();
-    await page.waitForSelector('.wordmark');
+    await page.waitForSelector('.hero-dumbbell');
     check('Keine Erinnerung bei frischem Backup', !(await page.$('[data-backup-reminder]')));
 
     const appOutgoing = outgoing.filter(u => !u.includes('example.com'));

@@ -116,6 +116,8 @@ export function validateBackup(raw) {
     }
     return {
       id: p.id, name: p.name, items,
+      ...(isNum(p.order) ? { order: p.order } : {}),
+      ...(p.hidden === true ? { hidden: true } : {}),
       createdAt: isStr(p.createdAt) ? p.createdAt : t, updatedAt: isStr(p.updatedAt) ? p.updatedAt : t,
     };
   });

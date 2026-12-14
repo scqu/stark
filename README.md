@@ -123,7 +123,7 @@ Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst od
 
 ### Vorschläge sammeln
 
-Oben links auf jedem Bildschirm ist eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
+Im Debug-Modus (Einstellungen → Erweitert) ist oben links auf jedem Bildschirm eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
 
 ### Vorschläge umsetzen lassen
 
@@ -201,7 +201,7 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (98 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (106 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
