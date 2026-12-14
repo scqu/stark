@@ -1,0 +1,251 @@
+// Datenhaltung in IndexedDB.
+//
+// Datenmodell (Schema-Version 1)
+// ------------------------------
+// exercises   { id, name, notes, createdAt, updatedAt }
+// plans       { id, name, items: PlanItem[], createdAt, updatedAt }
+//   PlanItem  { id, exerciseId, sets: PlanSet[] }
+//   PlanSet   { weight (kg, Dezimalzahl), reps (ganze Zahl) }   -> Sollwerte
+// suggestions { id, createdAt, context: { screen, route, details }, text, status: 'open'|'done', doneAt }
+// meta        { key, value }  z. B. lastBackupAt, firstUseAt
+//
+// Vorbereitet für später (Store existiert bereits, wird noch nicht benutzt):
+// workouts    { id, date, planId, startedAt, finishedAt, notes,
+//               entries: [ { planItemId, exerciseId, sets: [ { weight, reps, done } ] } ] }
+//   -> Das Trainingsprotokoll speichert die tatsächlichen Werte pro Satz und Datum.
+//      Über planItemId/exerciseId lassen sich Ist- und Sollwerte vergleichen,
+//      ohne dass Übungen oder Pläne umgebaut werden müssen.
+//
+// Alle Zeitstempel sind ISO-Strings (UTC). Alle IDs sind Strings.
+
+const DB_NAME = 'stark';
+const DB_VERSION = 1;
+
+export const STORES = ['exercises', 'plans', 'suggestions', 'workouts', 'meta'];
+export const DATA_STORES = ['exercises', 'plans', 'suggestions', 'workouts'];
+
+let dbPromise = null;
+
+function promisify(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function txDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Transaktion abgebrochen'));
+  });
+}
+
+export function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (event) => {
+      const db = req.result;
+      const oldVersion = event.oldVersion;
+      // Migrationen schrittweise: Jede neue Schema-Version bekommt einen eigenen Block.
+      if (oldVersion < 1) {
+        const ex = db.createObjectStore('exercises', { keyPath: 'id' });
+        ex.createIndex('name', 'name');
+        db.createObjectStore('plans', { keyPath: 'id' });
+        const sg = db.createObjectStore('suggestions', { keyPath: 'id' });
+        sg.createIndex('status', 'status');
+        const wo = db.createObjectStore('workouts', { keyPath: 'id' });
+        wo.createIndex('date', 'date');
+        wo.createIndex('planId', 'planId');
+        db.createObjectStore('meta', { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { db.close(); location.reload(); };
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Datenbank ist blockiert. Bitte andere Tabs der App schließen.'));
+  });
+  return dbPromise;
+}
+
+export async function getAll(store) {
+  const db = await openDB();
+  return promisify(db.transaction(store).objectStore(store).getAll());
+}
+
+export async function get(store, key) {
+  const db = await openDB();
+  return promisify(db.transaction(store).objectStore(store).get(key));
+}
+
+export async function put(store, value) {
+  const db = await openDB();
+  const tx = db.transaction(store, 'readwrite');
+  tx.objectStore(store).put(value);
+  await txDone(tx);
+  return value;
+}
+
+export async function del(store, key) {
+  const db = await openDB();
+  const tx = db.transaction(store, 'readwrite');
+  tx.objectStore(store).delete(key);
+  await txDone(tx);
+}
+
+export async function getMeta(key, fallback = null) {
+  const row = await get('meta', key);
+  return row ? row.value : fallback;
+}
+
+export async function setMeta(key, value) {
+  await put('meta', { key, value });
+}
+
+// ---------- IDs & Zeit ----------
+
+export function uid(prefix = '') {
+  let rnd;
+  if (crypto.randomUUID) rnd = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  else rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
+  return prefix + rnd;
+}
+
+export const now = () => new Date().toISOString();
+
+// ---------- Übungen ----------
+
+export async function listExercises() {
+  const all = await getAll('exercises');
+  return all.sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+}
+
+export async function saveExercise(ex) {
+  const t = now();
+  const rec = {
+    id: ex.id || uid('ex_'),
+    name: String(ex.name || '').trim(),
+    notes: String(ex.notes || ''),
+    createdAt: ex.createdAt || t,
+    updatedAt: t,
+  };
+  return put('exercises', rec);
+}
+
+/** Pläne, in denen die Übung vorkommt (mit Anzahl Vorkommen). */
+export async function plansUsingExercise(exerciseId) {
+  const plans = await getAll('plans');
+  return plans
+    .map(p => ({ plan: p, count: p.items.filter(i => i.exerciseId === exerciseId).length }))
+    .filter(x => x.count > 0);
+}
+
+/** Löscht eine Übung und entfernt sie in einer Transaktion aus allen Plänen. */
+export async function deleteExerciseCascade(exerciseId) {
+  const db = await openDB();
+  const tx = db.transaction(['exercises', 'plans'], 'readwrite');
+  const plansStore = tx.objectStore('plans');
+  tx.objectStore('exercises').delete(exerciseId);
+  const plans = await promisify(plansStore.getAll());
+  const t = now();
+  for (const p of plans) {
+    const items = p.items.filter(i => i.exerciseId !== exerciseId);
+    if (items.length !== p.items.length) plansStore.put({ ...p, items, updatedAt: t });
+  }
+  await txDone(tx);
+}
+
+// ---------- Pläne ----------
+
+export async function listPlans() {
+  const all = await getAll('plans');
+  return all.sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+}
+
+export function newPlanItem(exerciseId, template) {
+  const sets = template && template.length
+    ? template.map(s => ({ weight: s.weight, reps: s.reps }))
+    : [{ weight: 0, reps: 10 }, { weight: 0, reps: 10 }, { weight: 0, reps: 10 }];
+  return { id: uid('pi_'), exerciseId, sets };
+}
+
+export async function savePlan(plan) {
+  const t = now();
+  const rec = {
+    id: plan.id || uid('pl_'),
+    name: String(plan.name || '').trim() || 'Unbenannter Plan',
+    items: (plan.items || []).map(i => ({
+      id: i.id || uid('pi_'),
+      exerciseId: i.exerciseId,
+      sets: i.sets.map(s => ({ weight: Number(s.weight) || 0, reps: Math.max(0, Math.round(Number(s.reps) || 0)) })),
+    })),
+    createdAt: plan.createdAt || t,
+    updatedAt: t,
+  };
+  return put('plans', rec);
+}
+
+// ---------- Vorschläge ----------
+
+export async function listSuggestions() {
+  const all = await getAll('suggestions');
+  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function newSuggestionId() {
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    const rnd = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => alphabet[b % alphabet.length]).join('');
+    const id = `V-${ymd}-${rnd}`;
+    if (!(await get('suggestions', id))) return id;
+  }
+}
+
+/** Markiert Vorschläge als erledigt. Gibt die Anzahl neu markierter zurück. */
+export async function markSuggestionsDone(ids) {
+  const set = new Set(ids);
+  if (!set.size) return 0;
+  const db = await openDB();
+  const tx = db.transaction('suggestions', 'readwrite');
+  const store = tx.objectStore('suggestions');
+  const all = await promisify(store.getAll());
+  let n = 0;
+  const t = now();
+  for (const s of all) {
+    if (set.has(s.id) && s.status !== 'done') {
+      store.put({ ...s, status: 'done', doneAt: t });
+      n++;
+    }
+  }
+  await txDone(tx);
+  return n;
+}
+
+// ---------- Export / Import ----------
+
+export async function exportAll() {
+  const [exercises, plans, suggestions, workouts] = await Promise.all(DATA_STORES.map(getAll));
+  return { exercises, plans, suggestions, workouts };
+}
+
+/**
+ * Schreibt importierte Daten.
+ * mode 'replace': bestehende Daten werden vollständig ersetzt.
+ * mode 'merge'  : Datensätze mit gleicher ID werden überschrieben, alle anderen bleiben.
+ */
+export async function importAll(data, mode) {
+  const db = await openDB();
+  const tx = db.transaction(DATA_STORES, 'readwrite');
+  for (const name of DATA_STORES) {
+    const store = tx.objectStore(name);
+    if (mode === 'replace') store.clear();
+    for (const rec of data[name] || []) store.put(rec);
+  }
+  await txDone(tx);
+}

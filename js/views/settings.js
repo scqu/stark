@@ -1,0 +1,201 @@
+// Einstellungen: Vorschläge (erster Punkt), Datensicherung (Export/Import), App-Infos.
+
+import { setContext, setTitle, rerender, APP_VERSION, getServiceWorkerVersion } from '../core.js';
+import { listSuggestions, del, getMeta } from '../db.js';
+import { esc, html, icons, toast, confirmDialog, choiceDialog, copyText, formatDate, plural } from '../ui.js';
+import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
+import { buildPrompt, describeContext, syncDoneSuggestions } from '../suggestions.js';
+import { reminderNotice } from './common.js';
+
+export async function renderSettings(page) {
+  setTitle('Einstellungen');
+  setContext('Einstellungen');
+
+  const [suggestions, lastBackupAt, notice] = await Promise.all([
+    listSuggestions(), getMeta('lastBackupAt'), reminderNotice(),
+  ]);
+  const openCount = suggestions.filter(s => s.status === 'open').length;
+
+  if (notice) { notice.removeAttribute('href'); page.appendChild(notice); }
+
+  page.appendChild(html(`
+    <ul class="list">
+      <li>
+        <a class="list-item" href="#/einstellungen/vorschlaege" data-action="open-suggestions">
+          <div class="grow">
+            <div class="title">Vorschläge</div>
+            <div class="sub">Änderungswünsche sammeln und als Prompt kopieren</div>
+          </div>
+          ${openCount ? `<span class="badge" aria-label="${openCount} offen">${openCount}</span>` : ''}
+          ${icons.chevron}
+        </a>
+      </li>
+    </ul>`));
+
+  page.appendChild(html('<h3 class="section-title">Datensicherung</h3>'));
+  const backupCard = html(`
+    <div class="card" style="padding:14px">
+      <p class="muted small" style="margin:0 0 12px">
+        Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig als Datei, z. B. in iCloud Drive.
+        <br>Letztes Backup: <strong data-last-backup>${lastBackupAt ? esc(formatDate(lastBackupAt)) : 'noch nie'}</strong>
+      </p>
+      <div class="stack">
+        <button type="button" class="btn block" data-action="export">${icons.share}<span>Exportieren</span></button>
+        <button type="button" class="btn block secondary" data-action="import">${icons.upload}<span>Importieren</span></button>
+        <input type="file" accept="application/json,.json" data-import-input hidden>
+      </div>
+    </div>`);
+  page.appendChild(backupCard);
+
+  page.appendChild(html('<h3 class="section-title">App</h3>'));
+  const info = html(`
+    <ul class="list">
+      <li class="list-item" style="cursor:default"><div class="grow">Version</div><span class="muted" data-version>${esc(APP_VERSION)}</span></li>
+      <li class="list-item" style="cursor:default"><div class="grow">Dauerhafter Speicher</div><span class="muted" data-persist>…</span></li>
+      <li class="list-item" style="cursor:default"><div class="grow">Offline bereit</div><span class="muted" data-offline>…</span></li>
+    </ul>`);
+  page.appendChild(info);
+
+  // Export-Datei vorbereiten, damit das Teilen-Menü direkt im Klick geöffnet werden kann
+  let prepared = null;
+  const prepare = async () => { prepared = backupToFile(await buildBackup()); };
+  await prepare();
+  // Neue Vorschläge (über die Glühbirne) sollen im Export enthalten sein
+  const onChange = () => { prepare(); };
+  window.addEventListener('stark:data-changed', onChange);
+
+  backupCard.querySelector('[data-action="export"]').addEventListener('click', async () => {
+    const file = prepared || backupToFile(await buildBackup());
+    const result = await deliverFile(file);
+    if (result === 'cancelled') return;
+    await markBackupDone();
+    toast(result === 'shared' ? 'Backup geteilt' : 'Backup heruntergeladen');
+    rerender();
+  });
+
+  const fileInput = backupCard.querySelector('[data-import-input]');
+  backupCard.querySelector('[data-action="import"]').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    let result;
+    try {
+      result = await readBackupFile(file);
+    } catch (err) {
+      await choiceDialog({ title: 'Import nicht möglich', message: err.message, buttons: [{ label: 'OK', value: true }] });
+      return;
+    }
+    const { data, warnings } = result;
+    const summary = [
+      plural(data.exercises.length, 'Übung', 'Übungen'),
+      plural(data.plans.length, 'Trainingsplan', 'Trainingspläne'),
+      plural(data.suggestions.length, 'Vorschlag', 'Vorschläge'),
+    ].join(', ');
+    const mode = await choiceDialog({
+      title: 'Backup importieren?',
+      message: `Die Datei enthält ${summary}.${warnings.length ? '\n\n' + warnings.join('\n') : ''}\n\nSollen deine bestehenden Daten ersetzt werden?`,
+      buttons: [
+        { label: 'Bestehende Daten ersetzen', value: 'replace', style: 'danger' },
+        { label: 'Zusammenführen', value: 'merge', style: 'primary' },
+        { label: 'Abbrechen', value: null, style: 'plain' },
+      ],
+    });
+    if (!mode) return;
+    try {
+      await applyImport(data, mode);
+    } catch (err) {
+      console.error(err);
+      toast('Import fehlgeschlagen');
+      return;
+    }
+    toast(mode === 'replace' ? 'Daten ersetzt' : 'Daten zusammengeführt');
+    rerender();
+  });
+
+  // App-Infos
+  (async () => {
+    let persisted = null;
+    try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (_) { /* egal */ }
+    info.querySelector('[data-persist]').textContent = persisted === null ? 'unbekannt' : (persisted ? 'ja' : 'nein');
+    const swVersion = await getServiceWorkerVersion();
+    const el = info.querySelector('[data-offline]');
+    if (!swVersion) el.textContent = 'nein';
+    else if (swVersion !== APP_VERSION) el.textContent = `Update ${swVersion} lädt …`;
+    else el.textContent = 'ja';
+  })();
+
+  return () => window.removeEventListener('stark:data-changed', onChange);
+}
+
+export async function renderSuggestions(page) {
+  setTitle('Vorschläge');
+  setContext('Einstellungen › Vorschläge');
+
+  const all = await listSuggestions();
+  const open = all.filter(s => s.status === 'open');
+  const done = all.filter(s => s.status === 'done');
+
+  page.appendChild(html(`
+    <div class="card" style="padding:14px;margin-bottom:8px">
+      <p class="muted small" style="margin:0 0 12px">
+        Neue Vorschläge erfasst du auf jedem Bildschirm über die Glühbirne oben rechts.
+        „Prompt kopieren“ erzeugt einen Auftrag für Claude Code mit allen offenen Vorschlägen.
+      </p>
+      <button type="button" class="btn block" data-action="copy-prompt" ${open.length ? '' : 'disabled'}>
+        ${icons.copy}<span>Prompt kopieren${open.length ? ` (${open.length})` : ''}</span>
+      </button>
+    </div>`));
+
+  const renderItem = (s) => `
+    <div class="suggestion ${s.status === 'done' ? 'is-done' : ''}" data-suggestion-id="${esc(s.id)}">
+      <div class="suggestion-meta">
+        <span class="suggestion-id">${esc(s.id)}</span>
+        <span class="status ${s.status}">${s.status === 'done' ? 'erledigt' : 'offen'}</span>
+        <span>${esc(formatDate(s.createdAt))}</span>
+      </div>
+      <p class="suggestion-text">${esc(s.text)}</p>
+      <div class="suggestion-context">Kontext: ${esc(describeContext(s.context))}</div>
+      ${s.status === 'open' ? `
+        <div class="suggestion-actions">
+          <button type="button" class="btn ghost" data-action="delete-suggestion" aria-label="Vorschlag ${esc(s.id)} löschen">${icons.trash}<span>Löschen</span></button>
+        </div>` : `<div class="suggestion-context">Erledigt am ${esc(formatDate(s.doneAt))}</div>`}
+    </div>`;
+
+  page.appendChild(html(`<h3 class="section-title">Offen (${open.length})</h3>`));
+  page.appendChild(open.length
+    ? html(`<div class="list" id="open-suggestions">${open.map(renderItem).join('')}</div>`)
+    : html('<div class="empty" style="padding:20px">Keine offenen Vorschläge.</div>'));
+
+  if (done.length) {
+    page.appendChild(html(`<h3 class="section-title">Erledigt (${done.length})</h3>`));
+    page.appendChild(html(`<div class="list" id="done-suggestions">${done.map(renderItem).join('')}</div>`));
+  }
+
+  page.appendChild(html(`
+    <div class="stack mt-lg">
+      <button type="button" class="btn plain block" data-action="sync-done">Erledigte jetzt abgleichen</button>
+    </div>`));
+
+  page.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    if (btn.dataset.action === 'copy-prompt') {
+      const ok = await copyText(buildPrompt(open));
+      toast(ok ? 'Prompt kopiert – jetzt in Claude Code einfügen' : 'Kopieren nicht möglich');
+    }
+    if (btn.dataset.action === 'delete-suggestion') {
+      const id = btn.closest('[data-suggestion-id]').dataset.suggestionId;
+      const ok = await confirmDialog({ title: 'Vorschlag löschen?', message: `${id} wird endgültig gelöscht.`, confirmLabel: 'Löschen', danger: true });
+      if (!ok) return;
+      await del('suggestions', id);
+      toast('Vorschlag gelöscht');
+      rerender();
+    }
+    if (btn.dataset.action === 'sync-done') {
+      const n = await syncDoneSuggestions();
+      toast(n ? `${n === 1 ? '1 Vorschlag' : n + ' Vorschläge'} als erledigt markiert` : 'Keine neuen erledigten Vorschläge');
+      if (n) rerender();
+    }
+  });
+}

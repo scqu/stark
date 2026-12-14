@@ -1,0 +1,163 @@
+// Export, Import und Backup-Erinnerung.
+
+import { exportAll, importAll, getMeta, setMeta, now } from './db.js';
+import { APP_VERSION } from './core.js';
+
+export const BACKUP_FORMAT = 'stark-backup';
+export const BACKUP_FORMAT_VERSION = 1;
+export const REMINDER_DAYS = 14;
+
+/** Baut den Inhalt der Backup-Datei. */
+export async function buildBackup() {
+  const data = await exportAll();
+  return {
+    format: BACKUP_FORMAT,
+    formatVersion: BACKUP_FORMAT_VERSION,
+    appVersion: APP_VERSION,
+    exportedAt: now(),
+    data,
+  };
+}
+
+export function backupFileName(date = new Date()) {
+  const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `stark-backup-${d}.json`;
+}
+
+export function backupToFile(backup) {
+  const json = JSON.stringify(backup, null, 2);
+  return new File([json], backupFileName(), { type: 'application/json' });
+}
+
+/**
+ * Teilt die Datei über das iOS-Teilen-Menü, sonst Download.
+ * Muss direkt im Klick-Handler aufgerufen werden (ohne vorheriges await),
+ * sonst verweigert Safari das Teilen-Menü.
+ * Ergebnis: 'shared' | 'downloaded' | 'cancelled'
+ */
+export async function deliverFile(file) {
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Stark-Backup' });
+      return 'shared';
+    } catch (err) {
+      if (err && err.name === 'AbortError') return 'cancelled';
+      console.warn('Teilen fehlgeschlagen, nutze Download', err);
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return 'downloaded';
+}
+
+export async function markBackupDone() {
+  await setMeta('lastBackupAt', now());
+}
+
+// ---------- Validierung ----------
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isStr = (v) => typeof v === 'string';
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Prüft und bereinigt eine Backup-Datei.
+ * Gibt { data, warnings } zurück oder wirft einen Fehler mit deutscher Meldung.
+ */
+export function validateBackup(raw) {
+  if (!isObj(raw)) throw new Error('Die Datei enthält kein gültiges Stark-Backup.');
+  if (raw.format !== BACKUP_FORMAT) throw new Error('Die Datei ist kein Stark-Backup.');
+  if (!isNum(raw.formatVersion) || raw.formatVersion > BACKUP_FORMAT_VERSION) {
+    throw new Error('Das Backup stammt aus einer neueren App-Version. Bitte zuerst die App aktualisieren.');
+  }
+  const d = raw.data;
+  if (!isObj(d)) throw new Error('Im Backup fehlen die Daten.');
+  for (const key of ['exercises', 'plans', 'suggestions']) {
+    if (!Array.isArray(d[key])) throw new Error(`Im Backup fehlt die Liste „${key}“.`);
+  }
+  const warnings = [];
+  const t = now();
+
+  const exercises = d.exercises.map((e, i) => {
+    if (!isObj(e) || !isStr(e.id) || !e.id || !isStr(e.name)) throw new Error(`Übung Nr. ${i + 1} ist ungültig.`);
+    return {
+      id: e.id, name: e.name, notes: isStr(e.notes) ? e.notes : '',
+      createdAt: isStr(e.createdAt) ? e.createdAt : t, updatedAt: isStr(e.updatedAt) ? e.updatedAt : t,
+    };
+  });
+  const exIds = new Set(exercises.map(e => e.id));
+  if (exIds.size !== exercises.length) throw new Error('Das Backup enthält doppelte Übungs-IDs.');
+
+  let dropped = 0;
+  const plans = d.plans.map((p, i) => {
+    if (!isObj(p) || !isStr(p.id) || !p.id || !isStr(p.name) || !Array.isArray(p.items)) {
+      throw new Error(`Trainingsplan Nr. ${i + 1} ist ungültig.`);
+    }
+    const items = [];
+    for (const it of p.items) {
+      if (!isObj(it) || !isStr(it.exerciseId) || !Array.isArray(it.sets)) throw new Error(`Plan „${p.name}“ enthält einen ungültigen Eintrag.`);
+      if (!exIds.has(it.exerciseId)) { dropped++; continue; }
+      const sets = it.sets.map(s => {
+        if (!isObj(s) || !isNum(s.weight) || !isNum(s.reps) || s.weight < 0 || s.reps < 0) {
+          throw new Error(`Plan „${p.name}“ enthält einen ungültigen Satz.`);
+        }
+        return { weight: s.weight, reps: Math.round(s.reps) };
+      });
+      items.push({ id: isStr(it.id) && it.id ? it.id : `pi_${Math.random().toString(36).slice(2, 14)}`, exerciseId: it.exerciseId, sets });
+    }
+    return {
+      id: p.id, name: p.name, items,
+      createdAt: isStr(p.createdAt) ? p.createdAt : t, updatedAt: isStr(p.updatedAt) ? p.updatedAt : t,
+    };
+  });
+  if (dropped) warnings.push(`${dropped} Planeintrag/-einträge verweisen auf fehlende Übungen und werden übersprungen.`);
+
+  const suggestions = d.suggestions.map((s, i) => {
+    if (!isObj(s) || !isStr(s.id) || !s.id || !isStr(s.text)) throw new Error(`Vorschlag Nr. ${i + 1} ist ungültig.`);
+    const ctx = isObj(s.context) ? s.context : {};
+    return {
+      id: s.id,
+      createdAt: isStr(s.createdAt) ? s.createdAt : t,
+      context: { screen: isStr(ctx.screen) ? ctx.screen : '–', route: isStr(ctx.route) ? ctx.route : '', details: isStr(ctx.details) ? ctx.details : '' },
+      text: s.text,
+      status: s.status === 'done' ? 'done' : 'open',
+      doneAt: isStr(s.doneAt) ? s.doneAt : null,
+      appVersion: isStr(s.appVersion) ? s.appVersion : undefined,
+    };
+  });
+
+  // Trainingsprotokoll (für später): unverändert übernehmen, falls vorhanden.
+  const workouts = Array.isArray(d.workouts) ? d.workouts.filter(w => isObj(w) && isStr(w.id)) : [];
+
+  return { data: { exercises, plans, suggestions, workouts }, warnings };
+}
+
+export async function readBackupFile(file) {
+  let text;
+  try { text = await file.text(); } catch (_) { throw new Error('Die Datei konnte nicht gelesen werden.'); }
+  let raw;
+  try { raw = JSON.parse(text); } catch (_) { throw new Error('Die Datei ist kein gültiges JSON.'); }
+  return validateBackup(raw);
+}
+
+export async function applyImport(data, mode) {
+  await importAll(data, mode);
+}
+
+// ---------- Erinnerung ----------
+
+/** Liefert null oder { days, never } wenn eine Erinnerung angezeigt werden soll. */
+export async function backupReminder() {
+  const last = await getMeta('lastBackupAt');
+  const ref = last || (await getMeta('firstUseAt'));
+  if (!ref) return null;
+  const days = Math.floor((Date.now() - new Date(ref).getTime()) / 86400000);
+  if (days < REMINDER_DAYS) return null;
+  return { days, never: !last };
+}

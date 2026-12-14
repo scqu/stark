@@ -1,0 +1,217 @@
+// UI-Hilfsfunktionen: Escaping, Formatierung, Dialoge, Sheets, Toasts.
+
+export function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Erzeugt DOM aus einem HTML-String (Werte vorher mit esc() absichern). */
+export function html(str) {
+  const t = document.createElement('template');
+  t.innerHTML = str.trim();
+  return t.content.childElementCount === 1 ? t.content.firstElementChild : t.content;
+}
+
+export const icons = {
+  chevron: '<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></svg>',
+  upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 10l5 5 5-5M5 15v5h14v-5"/></svg>',
+};
+
+// ---------- Formatierung ----------
+
+const kgFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
+
+export function formatKg(n) {
+  return kgFormat.format(Number(n) || 0);
+}
+
+/** Akzeptiert "62,5", "62.5", " 62 " – gibt eine Zahl ≥ 0 oder null zurück. */
+export function parseKg(str) {
+  const s = String(str ?? '').trim().replace(/\s/g, '').replace(',', '.');
+  if (s === '') return 0;
+  if (!/^\d*\.?\d*$/.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 1000) / 1000;
+}
+
+export function formatDate(iso, withTime = true) {
+  if (!iso) return '–';
+  const d = new Date(iso);
+  const opts = withTime
+    ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+    : { day: '2-digit', month: '2-digit', year: 'numeric' };
+  return d.toLocaleString('de-DE', opts);
+}
+
+export function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+// ---------- Overlays ----------
+
+const overlayRoot = () => document.getElementById('overlay-root');
+let openOverlays = 0;
+
+function mountOverlay(el, { onBackdrop } = {}) {
+  overlayRoot().appendChild(el);
+  openOverlays++;
+  el.addEventListener('click', (e) => { if (e.target === el && onBackdrop) onBackdrop(); });
+  const onKey = (e) => { if (e.key === 'Escape' && onBackdrop) onBackdrop(); };
+  document.addEventListener('keydown', onKey);
+  return () => {
+    document.removeEventListener('keydown', onKey);
+    el.remove();
+    openOverlays--;
+  };
+}
+
+export const hasOverlay = () => openOverlays > 0;
+
+/**
+ * Bottom-Sheet. content: Node. Gibt { close, el } zurück.
+ */
+export function openSheet({ title, content, onClose }) {
+  const overlay = html(`
+    <div class="overlay" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="sheet">
+        <div class="sheet-grabber"></div>
+        <div class="sheet-head">
+          <h2>${esc(title)}</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Schließen">${icons.close}</button>
+        </div>
+        <div class="sheet-body"></div>
+      </div>
+    </div>`);
+  overlay.querySelector('.sheet-body').appendChild(content);
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    unmount();
+    onClose && onClose();
+  };
+  const unmount = mountOverlay(overlay, { onBackdrop: close });
+  overlay.querySelector('[data-close]').addEventListener('click', close);
+  return { close, el: overlay };
+}
+
+/**
+ * Dialog mit frei wählbaren Buttons.
+ * buttons: [{ label, value, style: 'primary'|'danger'|'plain'|'ghost' }]
+ * Ergebnis: value des gedrückten Buttons, oder null bei Abbruch.
+ */
+export function choiceDialog({ title, message, buttons }) {
+  return new Promise((resolve) => {
+    const overlay = html(`
+      <div class="overlay center" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="dialog">
+          <h2>${esc(title)}</h2>
+          ${message ? `<p class="dialog-msg">${esc(message)}</p>` : ''}
+          <div class="dialog-actions"></div>
+        </div>
+      </div>`);
+    const actions = overlay.querySelector('.dialog-actions');
+    let unmount;
+    const finish = (v) => { unmount(); resolve(v); };
+    for (const b of buttons) {
+      const cls = { primary: '', danger: 'danger', plain: 'plain', ghost: 'ghost' }[b.style || 'primary'];
+      const btn = html(`<button type="button" class="btn block ${cls}">${esc(b.label)}</button>`);
+      btn.addEventListener('click', () => finish(b.value));
+      actions.appendChild(btn);
+    }
+    unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
+    actions.querySelector('button')?.focus({ preventScroll: true });
+  });
+}
+
+export async function confirmDialog({ title, message, confirmLabel = 'OK', danger = false, cancelLabel = 'Abbrechen' }) {
+  const v = await choiceDialog({
+    title, message,
+    buttons: [
+      { label: confirmLabel, value: true, style: danger ? 'danger' : 'primary' },
+      { label: cancelLabel, value: false, style: 'plain' },
+    ],
+  });
+  return v === true;
+}
+
+export function promptDialog({ title, label, value = '', placeholder = '', confirmLabel = 'OK' }) {
+  return new Promise((resolve) => {
+    const overlay = html(`
+      <div class="overlay center" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <form class="dialog">
+          <h2>${esc(title)}</h2>
+          <div class="field">
+            ${label ? `<label for="prompt-input">${esc(label)}</label>` : ''}
+            <input id="prompt-input" class="input" type="text" autocomplete="off" enterkeyhint="done"
+              value="${esc(value)}" placeholder="${esc(placeholder)}">
+          </div>
+          <div class="dialog-actions">
+            <button type="submit" class="btn block">${esc(confirmLabel)}</button>
+            <button type="button" class="btn block plain" data-cancel>Abbrechen</button>
+          </div>
+        </form>
+      </div>`);
+    let unmount;
+    const finish = (v) => { unmount(); resolve(v); };
+    const input = overlay.querySelector('input');
+    overlay.querySelector('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) { input.focus(); return; }
+      finish(v);
+    });
+    overlay.querySelector('[data-cancel]').addEventListener('click', () => finish(null));
+    unmount = mountOverlay(overlay, { onBackdrop: () => finish(null) });
+    input.focus();
+    input.select();
+  });
+}
+
+// ---------- Toast ----------
+
+let toastTimer = null;
+export function toast(message, ms = 2600) {
+  const root = document.getElementById('toast-root');
+  root.innerHTML = '';
+  const el = html(`<div class="toast" role="status">${esc(message)}</div>`);
+  root.appendChild(el);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.remove(), ms);
+}
+
+// ---------- Zwischenablage ----------
+
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) { /* Fallback unten */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.top = '-1000px';
+  ta.style.fontSize = '16px';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
