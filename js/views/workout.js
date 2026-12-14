@@ -1,0 +1,304 @@
+// Aktives Training: Sätze abhaken, Werte anpassen, Übungen/Sätze ändern, Stoppuhr, Beenden.
+
+import { setContext, setTitle, navigate, registerFlusher } from '../core.js';
+import { listExercises, saveExercise } from '../db.js';
+import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
+import { makeSortable } from '../sortable.js';
+import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged } from '../workout.js';
+
+const WEIGHT_STEP = 0.5;
+
+const countSets = (w) => w.entries.reduce((n, e) => n + e.sets.length, 0);
+const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
+
+function entrySummary(entry) {
+  const done = entry.sets.filter(s => s.done).length;
+  return `${done} von ${plural(entry.sets.length, 'Satz', 'Sätzen')} erledigt`;
+}
+
+export async function renderWorkout(page) {
+  setTitle('Training');
+  const [workout, exercises] = await Promise.all([getActiveWorkout(), listExercises()]);
+  if (!workout) {
+    setContext('Training', 'kein aktives Training');
+    page.appendChild(html(`
+      <div class="empty">
+        <strong>Kein aktives Training</strong>
+        Starte ein Training über den Play-Button bei einem Plan.
+        <div class="mt"><a class="btn" href="#/plaene">Zu den Plänen</a></div>
+      </div>`));
+    return;
+  }
+  const exById = new Map(exercises.map(e => [e.id, e]));
+  const updateContext = () => setContext('Training', `Plan „${workout.planName}“ (${plural(workout.entries.length, 'Übung', 'Übungen')}, ${countDone(workout)}/${countSets(workout)} Sätze erledigt)`);
+  updateContext();
+
+  // ---------- Speichern: sofort (leicht verzögert) bei jeder Änderung ----------
+  let saveTimer = null;
+  let dirty = false;
+  let finished = false;
+  const saveNow = async () => {
+    clearTimeout(saveTimer);
+    if (!dirty || finished) return;
+    dirty = false;
+    await saveWorkout(workout);
+  };
+  const scheduleSave = (delay = 250) => {
+    dirty = true;
+    updateContext();
+    updateProgress();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, delay);
+  };
+  const unregister = registerFlusher(saveNow);
+
+  // ---------- Kopf: Plan, Stoppuhr, Fortschritt ----------
+  const head = html(`
+    <div class="card workout-head">
+      <div class="grow">
+        <div class="label">Training</div>
+        <div class="workout-plan">${esc(workout.planName)}</div>
+        <div class="sub" data-progress></div>
+      </div>
+      <div class="workout-timer" data-timer aria-label="Trainingsdauer">${formatDuration(elapsed(workout))}</div>
+    </div>`);
+  page.appendChild(head);
+  const timerEl = head.querySelector('[data-timer]');
+  const progressEl = head.querySelector('[data-progress]');
+  const tick = setInterval(() => { timerEl.textContent = formatDuration(elapsed(workout)); }, 1000);
+  function updateProgress() { progressEl.textContent = `${countDone(workout)} von ${plural(countSets(workout), 'Satz', 'Sätzen')} erledigt`; }
+  updateProgress();
+
+  page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
+  const listEl = html('<ul class="plan-items workout-entries" id="workout-entries"></ul>');
+  page.appendChild(listEl);
+  page.appendChild(html(`
+    <div class="stack mt">
+      <button type="button" class="btn secondary block" data-action="add-entry">${icons.plus}<span>Übung hinzufügen</span></button>
+    </div>`));
+  page.appendChild(html(`
+    <div class="stack mt-lg">
+      <button type="button" class="btn block" data-action="finish">${icons.check}<span>Training beenden</span></button>
+      <p class="muted small" style="margin:0;text-align:center">Alles wird automatisch gespeichert, auch wenn du die App schließt.</p>
+    </div>`));
+
+  function entryHtml(entry) {
+    const rows = entry.sets.map((s, i) => `
+      <div class="set-row workout-set ${s.done ? 'done' : ''}" data-set-index="${i}">
+        <span class="set-no">${i + 1}</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-action="weight-minus" aria-label="Gewicht Satz ${i + 1} verringern">−</button>
+          <input class="num-input" data-field="weight" type="text" inputmode="decimal" autocomplete="off"
+            value="${esc(formatKg(s.weight))}" aria-label="Gewicht Satz ${i + 1} in kg">
+          <button type="button" class="step-btn" data-action="weight-plus" aria-label="Gewicht Satz ${i + 1} erhöhen">+</button>
+        </div>
+        <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+          value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
+        <button type="button" class="check-btn" data-action="toggle-done" aria-pressed="${s.done}"
+          aria-label="Satz ${i + 1} ${s.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>
+      </div>`).join('');
+    return `
+      <li class="plan-item" data-sort-id="${esc(entry.id)}" data-entry-id="${esc(entry.id)}">
+        <div class="plan-item-head">
+          <button type="button" class="drag-handle" aria-label="${esc(entry.exerciseName)} verschieben">${icons.grip}</button>
+          <div class="grow">
+            <div class="title">${esc(entry.exerciseName)}</div>
+            <div class="sub" data-summary>${esc(entrySummary(entry))}</div>
+          </div>
+          <button type="button" class="icon-btn danger" data-action="remove-entry" aria-label="${esc(entry.exerciseName)} aus dem Training entfernen">${icons.trash}</button>
+        </div>
+        <div class="plan-item-body">
+          <div class="sets-count">
+            <span class="label">Sätze</span>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-action="sets-minus" aria-label="Letzten Satz entfernen">−</button>
+              <span class="value">${entry.sets.length}</span>
+              <button type="button" class="step-btn" data-action="sets-plus" aria-label="Satz hinzufügen">+</button>
+            </div>
+          </div>
+          <div class="sets-table">
+            <div class="set-head workout-set"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span><span>Erl.</span></div>
+            ${rows}
+          </div>
+        </div>
+      </li>`;
+  }
+
+  function renderEntries() {
+    listEl.innerHTML = workout.entries.length
+      ? workout.entries.map(entryHtml).join('')
+      : '<li class="empty" style="padding:24px 8px">Keine Übungen im Training.</li>';
+  }
+  renderEntries();
+
+  const rerenderEntry = (entry) => {
+    const old = listEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
+    if (old) old.replaceWith(html(entryHtml(entry)));
+  };
+  const findEntry = (el) => {
+    const li = el.closest('[data-entry-id]');
+    return li ? { li, entry: workout.entries.find(e => e.id === li.dataset.entryId) } : {};
+  };
+  const setOf = (entry, el) => {
+    const row = el.closest('[data-set-index]');
+    return row && entry ? { row, set: entry.sets[Number(row.dataset.setIndex)] } : {};
+  };
+  const updateSummary = (li, entry) => { li.querySelector('[data-summary]').textContent = entrySummary(entry); };
+
+  listEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const { li, entry } = findEntry(btn);
+    if (!entry) return;
+    const action = btn.dataset.action;
+
+    if (action === 'toggle-done') {
+      const { row, set } = setOf(entry, btn);
+      if (!set) return;
+      set.done = !set.done;
+      row.classList.toggle('done', set.done);
+      btn.setAttribute('aria-pressed', String(set.done));
+      updateSummary(li, entry);
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'weight-plus' || action === 'weight-minus') {
+      const { row, set } = setOf(entry, btn);
+      if (!set) return;
+      set.weight = Math.max(0, Math.round((set.weight + (action === 'weight-plus' ? WEIGHT_STEP : -WEIGHT_STEP)) * 1000) / 1000);
+      row.querySelector('[data-field="weight"]').value = formatKg(set.weight);
+      scheduleSave();
+      return;
+    }
+    if (action === 'sets-plus') {
+      const last = entry.sets[entry.sets.length - 1] || { weight: 0, reps: 10 };
+      entry.sets.push({ weight: last.weight, reps: last.reps, done: false, targetWeight: null, targetReps: null });
+      rerenderEntry(entry);
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'sets-minus') {
+      if (entry.sets.length <= 1) { toast('Mindestens ein Satz'); return; }
+      entry.sets.pop();
+      rerenderEntry(entry);
+      scheduleSave(0);
+      return;
+    }
+    if (action === 'remove-entry') {
+      const ok = await confirmDialog({
+        title: 'Aus Training entfernen?',
+        message: `„${entry.exerciseName}“ wird aus diesem Training entfernt. Der Plan bleibt unverändert.`,
+        confirmLabel: 'Entfernen', danger: true,
+      });
+      if (!ok) return;
+      workout.entries = workout.entries.filter(x => x !== entry);
+      renderEntries();
+      scheduleSave(0);
+    }
+  });
+
+  listEl.addEventListener('input', (e) => {
+    const input = e.target.closest('[data-field]');
+    if (!input) return;
+    const { entry } = findEntry(input);
+    const { set } = setOf(entry, input);
+    if (!set) return;
+    if (input.dataset.field === 'weight') {
+      const v = parseKg(input.value);
+      input.setAttribute('aria-invalid', v === null ? 'true' : 'false');
+      if (v === null) return;
+      set.weight = v;
+    } else {
+      const digits = input.value.replace(/\D/g, '').slice(0, 4);
+      if (digits !== input.value) input.value = digits;
+      set.reps = digits === '' ? 0 : Number(digits);
+    }
+    scheduleSave();
+  });
+
+  listEl.addEventListener('focusout', (e) => {
+    const input = e.target.closest('[data-field]');
+    if (!input) return;
+    const { entry } = findEntry(input);
+    const { set } = setOf(entry, input);
+    if (!set) return;
+    input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set.reps);
+    input.removeAttribute('aria-invalid');
+  });
+
+  listEl.addEventListener('focus', (e) => {
+    if (e.target.matches('[data-field]')) setTimeout(() => e.target.select(), 0);
+  }, true);
+
+  const unsortable = makeSortable(listEl, {
+    handleSelector: '.drag-handle',
+    itemSelector: '.plan-item',
+    scrollContainer: document.getElementById('view'),
+    onEnd: (order) => {
+      const byId = new Map(workout.entries.map(x => [x.id, x]));
+      workout.entries = order.map(id => byId.get(id)).filter(Boolean);
+      scheduleSave(0);
+    },
+  });
+
+  // ---------- Übung hinzufügen ----------
+  page.querySelector('[data-action="add-entry"]').addEventListener('click', () => {
+    const content = html(`
+      <div>
+        <div class="stack" style="margin-bottom:12px">
+          <button type="button" class="btn secondary block" data-action="create-exercise">${icons.plus}<span>Neue Übung anlegen</span></button>
+        </div>
+        ${exercises.length
+          ? `<ul class="list">${exercises.map(ex => `
+              <li><button type="button" class="list-item" data-pick="${esc(ex.id)}">
+                <div class="grow"><div class="title">${esc(ex.name)}</div></div>
+              </button></li>`).join('')}</ul>`
+          : '<div class="empty">Noch keine Übungen vorhanden.</div>'}
+      </div>`);
+    const sheet = openSheet({ title: 'Übung hinzufügen', content });
+    const add = (ex) => {
+      workout.entries.push(newEntry(ex));
+      renderEntries();
+      scheduleSave(0);
+      listEl.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast(`${ex.name} hinzugefügt`);
+    };
+    content.addEventListener('click', async (e) => {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) { sheet.close(); add(exById.get(pick.dataset.pick)); return; }
+      if (e.target.closest('[data-action="create-exercise"]')) {
+        sheet.close();
+        const name = await promptDialog({ title: 'Neue Übung', label: 'Name', confirmLabel: 'Anlegen' });
+        if (!name) return;
+        const ex = await saveExercise({ name, notes: '' });
+        exercises.push(ex);
+        exById.set(ex.id, ex);
+        add(ex);
+      }
+    });
+  });
+
+  // ---------- Beenden ----------
+  page.querySelector('[data-action="finish"]').addEventListener('click', async () => {
+    const done = countDone(workout), total = countSets(workout);
+    const ok = await confirmDialog({
+      title: 'Training beenden?',
+      message: `${done} von ${plural(total, 'Satz', 'Sätzen')} abgehakt.\n\nDie abgehakten Werte werden als neue Sollwerte in „${workout.planName}“ übernommen. Nicht abgehakte Sätze werden im Verlauf als „nicht gemacht“ gespeichert.`,
+      confirmLabel: 'Training beenden',
+    });
+    if (!ok) return;
+    finished = true;
+    clearTimeout(saveTimer);
+    const result = await finishWorkout(workout);
+    toast(result.planUpdated ? 'Training gespeichert, Sollwerte übernommen' : 'Training gespeichert');
+    navigate('#/verlauf/' + workout.id, { replace: true });
+  });
+
+  return async () => {
+    clearInterval(tick);
+    unsortable();
+    await saveNow();
+    unregister();
+    notifyWorkoutChanged();
+  };
+}

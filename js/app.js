@@ -9,6 +9,8 @@ import * as exercisesView from './views/exercises.js';
 import * as plansView from './views/plans.js';
 import * as historyView from './views/history.js';
 import * as settingsView from './views/settings.js';
+import * as workoutView from './views/workout.js';
+import { getActiveWorkout, elapsed, formatDuration } from './workout.js';
 
 // ---------- Router ----------
 
@@ -20,7 +22,9 @@ const routes = [
   { re: /^#\/uebungen\/([\w-]+)$/, tab: 'uebungen', back: '#/uebungen', view: exercisesView.renderEdit },
   { re: /^#\/plaene$/, tab: 'plaene', view: plansView.renderList },
   { re: /^#\/plaene\/([\w-]+)$/, tab: 'plaene', back: '#/plaene', view: plansView.renderEditor },
+  { re: /^#\/training$/, tab: 'plaene', back: '#/plaene', view: workoutView.renderWorkout },
   { re: /^#\/verlauf$/, tab: 'verlauf', view: historyView.renderHistory },
+  { re: /^#\/verlauf\/([\w-]+)$/, tab: 'verlauf', back: '#/verlauf', view: historyView.renderHistoryDetail },
   { re: /^#\/einstellungen$/, tab: 'einstellungen', view: settingsView.renderSettings },
   { re: /^#\/einstellungen\/vorschlaege$/, tab: 'einstellungen', back: '#/einstellungen', view: settingsView.renderSuggestions },
 ];
@@ -63,7 +67,33 @@ async function render() {
   }
   viewEl.replaceChildren(page);
   viewEl.scrollTop = 0;
+  updateBanner();
 }
+
+// ---------- Banner für laufendes Training (über der Tab-Leiste) ----------
+
+const bannerEl = document.getElementById('workout-banner');
+let bannerWorkout = null;
+let bannerTimer = null;
+
+async function refreshBanner() {
+  bannerWorkout = await getActiveWorkout();
+  updateBanner();
+}
+
+function updateBanner() {
+  const show = !!bannerWorkout && location.hash !== '#/training';
+  bannerEl.hidden = !show;
+  clearInterval(bannerTimer);
+  if (!show) return;
+  bannerEl.querySelector('[data-banner-plan]').textContent = bannerWorkout.planName;
+  const timeEl = bannerEl.querySelector('[data-banner-time]');
+  const tick = () => { timeEl.textContent = formatDuration(elapsed(bannerWorkout)); };
+  tick();
+  bannerTimer = setInterval(tick, 1000);
+}
+
+window.addEventListener('stark:workout-changed', refreshBanner);
 
 setRenderHook(render);
 
@@ -137,6 +167,7 @@ async function boot() {
   const lastVersion = localStorage.getItem('stark.version');
   localStorage.setItem('stark.version', APP_VERSION);
 
+  await refreshBanner();
   await render();
 
   if (lastVersion && lastVersion !== APP_VERSION) toast(`Aktualisiert auf Version ${APP_VERSION}`);

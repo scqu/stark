@@ -1,0 +1,141 @@
+// Aktives Training und Trainingsprotokoll (Store "workouts").
+//
+// Workout {
+//   id, status: 'active' | 'finished',
+//   planId, planName,                 // Kopie zum Startzeitpunkt (Plan kann später geändert/gelöscht werden)
+//   date (JJJJ-MM-TT), startedAt, finishedAt, updatedAt,
+//   entries: [ {
+//     id, planItemId (null bei im Training hinzugefügten Übungen), exerciseId, exerciseName,
+//     sets: [ { weight, reps, done, targetWeight, targetReps } ]
+//   } ]
+// }
+//
+// Es gibt immer höchstens ein aktives Training. Es wird bei jeder Änderung gespeichert.
+
+import { openDB, getAll, get, put, uid, now } from './db.js';
+
+function promisify(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export function notifyWorkoutChanged() {
+  window.dispatchEvent(new CustomEvent('stark:workout-changed'));
+}
+
+export async function getActiveWorkout() {
+  const all = await getAll('workouts');
+  return all.find(w => w.status === 'active') || null;
+}
+
+export async function listFinishedWorkouts() {
+  const all = await getAll('workouts');
+  return all
+    .filter(w => w.status === 'finished')
+    .sort((a, b) => (b.finishedAt || b.startedAt).localeCompare(a.finishedAt || a.startedAt));
+}
+
+export const getWorkout = (id) => get('workouts', id);
+
+function localDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function newEntry(exercise, planItem = null) {
+  const sets = planItem && planItem.sets.length
+    ? planItem.sets.map(s => ({ weight: s.weight, reps: s.reps, done: false, targetWeight: s.weight, targetReps: s.reps }))
+    : [{ weight: 0, reps: 10, done: false, targetWeight: null, targetReps: null }];
+  return {
+    id: uid('we_'),
+    planItemId: planItem ? planItem.id : null,
+    exerciseId: exercise.id,
+    exerciseName: exercise.name,
+    sets,
+  };
+}
+
+/** Startet ein Training aus einem Plan. Gibt { workout } oder { running } zurück. */
+export async function startWorkout(plan, exById) {
+  const running = await getActiveWorkout();
+  if (running) return { running };
+  const t = now();
+  const workout = {
+    id: uid('wo_'),
+    status: 'active',
+    planId: plan.id,
+    planName: plan.name,
+    date: localDate(),
+    startedAt: t,
+    finishedAt: null,
+    updatedAt: t,
+    entries: plan.items
+      .filter(i => exById.has(i.exerciseId))
+      .map(i => newEntry(exById.get(i.exerciseId), i)),
+  };
+  await put('workouts', workout);
+  notifyWorkoutChanged();
+  return { workout };
+}
+
+export async function saveWorkout(workout) {
+  workout.updatedAt = now();
+  await put('workouts', workout);
+}
+
+/**
+ * Beendet das Training: speichert es im Verlauf und übernimmt die abgehakten
+ * Werte als neue Sollwerte in den Plan (nur Gewicht/Wiederholungen, Aufbau bleibt).
+ * Gibt zurück, ob Sollwerte im Plan aktualisiert wurden.
+ */
+export async function finishWorkout(workout) {
+  const db = await openDB();
+  const tx = db.transaction(['workouts', 'plans'], 'readwrite');
+  const done = new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  const t = now();
+  const finished = { ...workout, status: 'finished', finishedAt: t, updatedAt: t };
+  tx.objectStore('workouts').put(finished);
+
+  let planUpdated = false;
+  const plansStore = tx.objectStore('plans');
+  const plan = workout.planId ? await promisify(plansStore.get(workout.planId)) : null;
+  if (plan) {
+    const byItem = new Map(workout.entries.filter(e => e.planItemId).map(e => [e.planItemId, e]));
+    const items = plan.items.map(item => {
+      const entry = byItem.get(item.id);
+      if (!entry) return item;
+      const sets = item.sets.map((s, i) => {
+        const actual = entry.sets[i];
+        if (!actual || !actual.done) return s;
+        if (actual.weight !== s.weight || actual.reps !== s.reps) planUpdated = true;
+        return { weight: actual.weight, reps: actual.reps };
+      });
+      return { ...item, sets };
+    });
+    if (planUpdated) plansStore.put({ ...plan, items, updatedAt: t });
+  }
+  await done;
+  notifyWorkoutChanged();
+  return { workout: finished, planUpdated };
+}
+
+// ---------- Anzeige-Hilfen ----------
+
+export function formatDuration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(h ? 2 : 1, '0');
+  return h ? `${h}:${mm}:${String(s).padStart(2, '0')}` : `${mm}:${String(s).padStart(2, '0')}`;
+}
+
+export function elapsed(workout) {
+  const end = workout.finishedAt ? new Date(workout.finishedAt) : new Date();
+  return end - new Date(workout.startedAt);
+}

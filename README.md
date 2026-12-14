@@ -2,7 +2,7 @@
 
 Persönliche Fitness-App als Progressive Web App (PWA) fürs iPhone. Läuft komplett offline, speichert alle Daten nur auf dem Gerät und braucht weder Login noch Server oder Mac.
 
-**Funktionen:** Übungen mit Notizen · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · helles Design in Weiß, Schwarz und Lila.
+**Funktionen:** Übungen mit Notizen · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Trainings live ausführen (Play-Button, Sätze abhaken, Stoppuhr) mit Verlauf · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · helles Design in Weiß, Schwarz und Lila.
 
 ---
 
@@ -98,6 +98,7 @@ GitHub enthält **nur den Programmcode** der App. Deine persönlichen Daten blei
 | Daten | Wo gespeichert | Auf GitHub? |
 | --- | --- | --- |
 | Übungen, Pläne, Sollwerte | IndexedDB auf dem iPhone | nein |
+| Trainings und Verlauf | IndexedDB auf dem iPhone | nein |
 | Vorschläge (Text, Kontext) | IndexedDB auf dem iPhone | nein, nur die **IDs** erledigter Vorschläge in `suggestions-done.json` |
 | Backups (`stark-backup-….json`) | wo du sie im Teilen-Menü ablegst | nein (`.gitignore` verhindert versehentliches Hochladen) |
 
@@ -160,6 +161,7 @@ Reines HTML, CSS und JavaScript (ES Modules). Kein Build-Schritt, keine Framewor
 | `js/db.js` | IndexedDB und Datenmodell |
 | `js/ui.js` | Dialoge, Bottom-Sheets, Toasts, Formatierung |
 | `js/sortable.js` | Drag & Drop für Maus und Touch |
+| `js/workout.js` | Aktives Training, Beenden, Übernahme der Sollwerte |
 | `js/backup.js` | Export, Import mit Prüfung, Backup-Erinnerung |
 | `js/suggestions.js` | Vorschläge erfassen, Prompt erzeugen, Erledigte abgleichen |
 | `js/views/*.js` | Die einzelnen Bildschirme |
@@ -180,19 +182,30 @@ IndexedDB-Datenbank `stark`, Schema-Version 1:
 | `plans` | `{ id, name, items: [{ id, exerciseId, sets: [{ weight, reps }] }], createdAt, updatedAt }` – `weight` in kg (Dezimalzahl), `reps` ganzzahlig. Das sind Sollwerte. |
 | `suggestions` | `{ id, createdAt, context: { screen, route, details }, text, status: 'open' \| 'done', doneAt }` |
 | `meta` | Schlüssel/Wert, z. B. `lastBackupAt`, `firstUseAt` |
-| `workouts` | **Vorbereitet für das spätere Trainingsprotokoll**, noch ungenutzt: `{ id, date, planId, entries: [{ planItemId, exerciseId, sets: [{ weight, reps, done }] }] }` mit Indizes auf `date` und `planId` |
+| `workouts` | Trainings (aktiv und beendet): `{ id, status: 'active' \| 'finished', planId, planName, date, startedAt, finishedAt, entries: [{ id, planItemId, exerciseId, exerciseName, sets: [{ weight, reps, done, targetWeight, targetReps }] }] }` mit Indizes auf `date` und `planId` |
 
-Jeder Planeintrag hat eine eigene stabile `id`. Dadurch kann das Protokoll später die tatsächlichen Werte pro Satz und Datum dem Sollwert zuordnen, auch wenn dieselbe Übung mehrfach im Plan steht. Übungen und Pläne müssen dafür nicht umgebaut werden. Der Store existiert schon, also ist auch keine Datenbank-Migration nötig. Er ist im Export bereits enthalten.
+Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich die tatsächlichen Werte eines Trainings dem Sollwert zuordnen, auch wenn dieselbe Übung mehrfach im Plan steht. Ein Training speichert Plan- und Übungsnamen als Kopie, damit der Verlauf auch nach dem Löschen eines Plans oder einer Übung vollständig bleibt.
+
+### Training ausführen
+
+- **Play-Button** bei jedem Plan in der Planliste. Es gibt immer nur ein aktives Training. Läuft schon eins, erscheint nur ein Hinweis.
+- Das Training ist eine **Kopie** des Plans. Änderungen am Plan während des Trainings wirken sich nicht aus.
+- Gewicht und Wiederholungen sind mit den Sollwerten vorausgefüllt. Anpassen und Satz **abhaken**. Übungen und Sätze lassen sich hinzufügen, entfernen und per Drag & Drop umsortieren.
+- Eine **Stoppuhr** läuft ab Start, auch wenn die App geschlossen ist. Ein **Banner über der Tab-Leiste** führt zurück zum Training.
+- Alles wird bei jeder Änderung gespeichert. Es gibt kein Verwerfen, nur **Training beenden**.
+- Beim Beenden werden die **abgehakten Werte als neue Sollwerte** in den Plan übernommen (nur Gewicht und Wiederholungen, der Aufbau des Plans bleibt). Nicht abgehakte Sätze bleiben unverändert und stehen im Verlauf als „nicht gemacht“.
+- Der **Verlauf** zeigt jedes Training mit Datum, Dauer, Übungen und Werten. Einträge sind nicht löschbar.
 
 ---
 
 ## Selbsttest
 
-`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (35 Prüfungen):
+`tests/selbsttest.js` startet einen lokalen Webserver, der die App wie GitHub Pages unter `/stark/` ausliefert, und prüft sie in einem Headless-Chromium mit iPhone-Emulation (49 Prüfungen):
 
 - **Offline-Betrieb:** Service Worker aktiv im Unterpfad, Neustart und Kaltstart ohne Netz, Daten verfügbar
 - **Export/Import:** Teilen-Menü und Download-Fallback, Inhalt vollständig, ungültige Datei wird abgelehnt, „Ersetzen“ und „Zusammenführen“
 - **Löschwarnung:** Warnung nennt den betroffenen Plan, Abbrechen ändert nichts, Löschen entfernt die Übung auch aus dem Plan
+- **Training:** Play-Button, nur ein aktives Training, Abhaken, Stoppuhr, Banner, Neuladen ohne Datenverlust, Übernahme der Sollwerte, Verlauf
 - **Datenschutz:** App sendet keine Daten, Prompt enthält keine Namen von Übungen oder Plänen
 - außerdem Drag & Drop (Maus und Touch), Sollwerte, Vorschläge mit Kontext, Prompt kopieren, `suggestions-done.json`, automatisches Update, Backup-Erinnerung
 
