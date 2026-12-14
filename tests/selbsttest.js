@@ -102,6 +102,24 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Hantel in Akzentfarbe Lila', await page.evaluate(() =>
       getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(124, 58, 237)'));
     check('Ohne Debug-Modus: keine Glühbirne für Vorschläge', !(await page.isVisible('#suggest-btn')));
+    check('Start: Wochenziel 0 von 3, noch kein Training, keine Rekorde', (await page.textContent('[data-week-goal]')).includes('0 von 3 Trainings') &&
+      (await page.textContent('[data-last-workout]')).includes('Noch kein Training') && (await page.textContent('[data-recent-records]')).includes('Noch keine'));
+    const statsOk = await page.evaluate(async () => {
+      const { weekStats, weekStart } = await import('./js/stats.js');
+      const { recordEvents } = await import('./js/records.js');
+      const now = new Date(2026, 11, 16, 12); // Mittwoch
+      const at = (y, m, d) => ({ status: 'finished', startedAt: new Date(y, m, d, 18).toISOString() });
+      const ws = [at(2026, 11, 14), at(2026, 11, 15), at(2026, 11, 8), at(2026, 11, 10), at(2026, 11, 3), at(2026, 10, 24), at(2026, 10, 25)];
+      const a = weekStats(ws, 2, now); // diese Woche 2, Vorwoche 2, davor 1 -> Serie 2
+      const b = weekStats(ws.slice(1), 2, now); // diese Woche erst 1 -> Serie zählt ab Vorwoche (2) -> 1
+      const mon = new Date(weekStart(now));
+      const set = (weight, reps) => ({ weight, reps, done: true });
+      const wo = (id, d, sets) => ({ id, status: 'finished', startedAt: new Date(2026, 11, d).toISOString(), entries: [{ exerciseId: 'x', exerciseName: 'X', sets }] });
+      const ev = recordEvents([wo('a', 1, [set(50, 10)]), wo('b', 3, [set(55, 8)]), wo('c', 5, [set(50, 8)]), wo('d', 7, [set(60, 8)])]);
+      return a.thisWeek === 2 && a.streak === 2 && a.reached && b.thisWeek === 1 && b.streak === 1 && !b.reached &&
+        mon.getDay() === 1 && mon.getDate() === 14 && ev.length === 2 && ev[0].workoutId === 'd' && ev[1].workoutId === 'b';
+    });
+    check('Wochenziel, Serie und neue Rekorde richtig berechnet', statsOk);
     check('Tab-Leiste nur Start, Pläne, Verlauf', await page.evaluate(() =>
       [...document.querySelectorAll('.tabbar .tab')].map(t => t.dataset.tab).join() === 'start,plaene,verlauf'));
     check('Kopfleiste: Vorschlag oben links, Einstellungen oben rechts', await page.evaluate(() =>
@@ -547,6 +565,16 @@ async function touchDrag(page, client, fromSel, toY) {
     const hist = await page.textContent('#history-list');
     check('Verlauf-Liste zeigt Plan und Übungen, Werte erst im Detail', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('Seitheben') && !hist.includes('kg'));
     check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
+    await page.goto(BASE + '#/einstellungen');
+    await page.click('[data-action=goal-plus]');
+    await page.waitForTimeout(200);
+    const goalMeta = await idb(page, async (all) => (await all('meta')).find(m => m.key === 'weeklyGoal'));
+    check('Wochenziel in den Einstellungen änderbar', goalMeta && goalMeta.value === 4 && (await page.textContent('[data-goal-value]')).includes('4 Trainings'));
+    await page.goto(BASE + '#/start');
+    await page.waitForSelector('[data-week-goal]');
+    check('Start: Wochenziel 1 von 4 mit Balken und Serie', (await page.textContent('[data-week-goal]')).includes('1 von 4 Trainings') && !!(await page.$('[data-week-goal] [data-streak]')) &&
+      (await page.getAttribute('[data-week-goal] .progress-fill', 'style')).includes('25%'));
+    check('Start: letztes Training antippbar', (await page.getAttribute('[data-last-workout]', 'href')) === '#/verlauf/' + wo.id && (await page.textContent('[data-last-workout]')).includes('Push A'));
     const bd = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
     await page.goto(BASE + '#/uebungen/' + bd.id);
     await page.waitForSelector('[data-action=last-workout]');

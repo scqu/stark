@@ -327,6 +327,22 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
   justify-content: center;
   padding: 18vh 0 8vh;
 }
+.hero.hero-small { padding: 3vh 0 2vh; }
+.hero.hero-small .hero-dumbbell { width: 84px; }
+.start-card { display: block; padding: 14px 16px; margin-bottom: 12px; color: inherit; text-decoration: none; }
+.start-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); margin-bottom: 6px; }
+.start-card .title { font-weight: 650; }
+.start-card .sub { color: var(--text-2); font-size: 14px; }
+.start-row { display: flex; align-items: center; gap: 10px; }
+.start-row .grow { flex: 1; min-width: 0; }
+.week-value { font-size: 16px; margin-bottom: 8px; }
+.week-value strong { font-size: 26px; font-weight: 800; color: var(--accent); }
+.week-streak { margin-top: 8px; font-size: 14px; font-weight: 600; }
+.start-records { list-style: none; margin: 0; padding: 0; }
+.start-records li + li { border-top: 1px solid var(--border); }
+.start-records a { display: flex; align-items: center; gap: 10px; padding: 8px 0; color: inherit; text-decoration: none; }
+.start-records .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.start-records .rec { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hero-dumbbell {
   width: 120px;
   height: auto;

@@ -8,6 +8,7 @@ import { buildPrompt, describeContext, syncDoneSuggestions } from '../suggestion
 import { getRestSeconds, setRestSeconds, formatDuration } from '../workout.js';
 import { reminderNotice } from './common.js';
 import { refreshRecords } from '../records.js';
+import { getWeeklyGoal, setWeeklyGoal, MAX_WEEKLY_GOAL } from '../stats.js';
 
 export async function renderSettings(page) {
   setTitle('Einstellungen');
@@ -130,6 +131,30 @@ export async function renderSettings(page) {
     restSec = Math.max(0, Math.min(900, restSec + (btn.dataset.action === 'rest-plus' ? 15 : -15)));
     restCard.querySelector('[data-rest-value]').textContent = restLabel(restSec);
     await setRestSeconds(restSec);
+  });
+
+  // ---------- Wochenziel (Startseite) ----------
+  let goal = await getWeeklyGoal();
+  const goalLabel = (n) => (n === 1 ? '1 Training' : `${n} Trainings`);
+  page.appendChild(html('<h3 class="section-title">Wochenziel</h3>'));
+  const goalCard = html(`
+    <div class="card" style="padding:14px">
+      <div class="sets-count" style="border:0;margin:0;padding:0">
+        <span class="label">Trainings pro Woche</span>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-action="goal-minus" aria-label="Wochenziel verringern">−</button>
+          <span class="value rest-value" data-goal-value>${goalLabel(goal)}</span>
+          <button type="button" class="step-btn" data-action="goal-plus" aria-label="Wochenziel erhöhen">+</button>
+        </div>
+      </div>
+    </div>`);
+  page.appendChild(goalCard);
+  goalCard.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action^="goal-"]');
+    if (!btn) return;
+    goal = Math.max(1, Math.min(MAX_WEEKLY_GOAL, goal + (btn.dataset.action === 'goal-plus' ? 1 : -1)));
+    goalCard.querySelector('[data-goal-value]').textContent = goalLabel(goal);
+    await setWeeklyGoal(goal);
   });
 
   page.appendChild(html('<h3 class="section-title">Erweitert</h3>'));

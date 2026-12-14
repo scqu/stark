@@ -5,7 +5,7 @@
 
 // Muss identisch mit self.APP_VERSION in version.js sein.
 // (Steht zusätzlich hier, weil Browser nur Änderungen an sw.js selbst zuverlässig erkennen.)
-const SW_VERSION = '1.3.0';
+const SW_VERSION = '1.4.0';
 
 importScripts('./version.js');
 const VERSION = self.APP_VERSION || SW_VERSION;
@@ -33,6 +33,7 @@ const ASSETS = [
   './js/suggestions.js',
   './js/workout.js',
   './js/records.js',
+  './js/stats.js',
   './js/views/common.js',
   './js/views/start.js',
   './js/views/exercises.js',
