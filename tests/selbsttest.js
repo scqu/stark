@@ -6,7 +6,7 @@
 //
 // Aufruf (Node.js + Playwright nötig):  node tests/selbsttest.js
 
-/* global window, self, indexedDB, caches -- werden nur in page.evaluate() im Browser verwendet */
+/* global window, self, indexedDB, caches, getComputedStyle -- werden nur in page.evaluate() im Browser verwendet */
 
 const http = require('http');
 const fs = require('fs');
