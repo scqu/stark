@@ -24,6 +24,7 @@
   --radius-sm: 10px;
   --tap: 44px;
   --topbar-h: 52px;
+  --topbar-gap: 12px;
   --tabbar-h: 56px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -73,8 +74,9 @@ svg { display: block; }
   display: grid;
   grid-template-columns: 56px 1fr 56px;
   align-items: center;
-  padding: var(--safe-top) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
-  min-height: calc(var(--topbar-h) + var(--safe-top));
+  /* Extra Abstand oben, damit die Leiste nicht unter der (verschwommenen) Statusleiste von Safari liegt */
+  padding: calc(var(--safe-top) + var(--topbar-gap)) calc(4px + var(--safe-right)) 0 calc(4px + var(--safe-left));
+  min-height: calc(var(--topbar-h) + var(--safe-top) + var(--topbar-gap));
   /* Reines Weiß ohne Transparenz/Blur, damit die Leiste auf dem iPhone nicht grau wirkt */
   background: #ffffff;
   border-bottom: 1px solid var(--hairline);
@@ -92,6 +94,24 @@ svg { display: block; }
 }
 
 .topbar-left, .topbar-right { display: flex; }
+
+/* Umschalter „Pläne | Übungen“ in der Kopfleiste */
+.topbar-switch {
+  justify-self: center;
+  display: inline-grid; grid-template-columns: 1fr 1fr;
+  padding: 3px; gap: 2px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.topbar-switch a {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 92px; min-height: 38px; padding: 0 12px;
+  border-radius: 9px;
+  color: var(--text); text-decoration: none;
+  font-size: 15px; font-weight: 600;
+}
+.topbar-switch a[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+.app-version { margin: 28px 0 0; text-align: center; font-size: 12px; color: var(--text-2); }
 .topbar-right { justify-content: flex-end; }
 
 .topbar .icon-btn { color: var(--text); }

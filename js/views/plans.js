@@ -1,6 +1,6 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
-import { setContext, setTitle, navigate, registerFlusher } from '../core.js';
+import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher } from '../core.js';
 import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural } from '../ui.js';
 import { makeSortable } from '../sortable.js';
@@ -11,7 +11,7 @@ const WEIGHT_STEP = 0.5;
 function setCount(plan) { return plan.items.reduce((n, i) => n + i.sets.length, 0); }
 
 export async function renderList(page) {
-  setTitle('Trainingspläne');
+  setSwitchTitle('plaene', 'Trainingspläne');
   setContext('Trainingspläne');
   const plans = await listPlans();
 
