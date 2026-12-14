@@ -3,4 +3,4 @@
 // Bei jeder Änderung erhöhen: Dann lädt der Service Worker beim nächsten
 // Online-Start alle Dateien neu und die App aktualisiert sich automatisch.
 // WICHTIG: Dieselbe Nummer auch in sw.js (SW_VERSION) eintragen.
-self.APP_VERSION = '1.3.0';
+self.APP_VERSION = '1.4.0';

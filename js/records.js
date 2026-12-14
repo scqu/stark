@@ -106,3 +106,24 @@ export async function ensureRecords() {
   await refreshRecords();
   await setMeta('recordsVersion', RECORDS_VERSION);
 }
+
+/**
+ * Neue Rekorde im zeitlichen Verlauf: jedes Mal, wenn eine Übung ihren bisherigen
+ * Bestwert übertrifft (das erste Training einer Übung zählt nicht). Neueste zuerst.
+ * [{ exerciseId, exerciseName, weight, reps, score, date, workoutId }]
+ */
+export function recordEvents(workouts) {
+  const best = new Map();
+  const events = [];
+  for (const w of [...workouts].filter(x => x.status === 'finished').sort(byStart)) {
+    for (const e of w.entries) {
+      const b = bestSet(e);
+      if (!b) continue;
+      const prev = best.get(e.exerciseId);
+      if (prev && !better(b, prev)) continue;
+      if (prev) events.push({ exerciseId: e.exerciseId, exerciseName: e.exerciseName, ...b, date: w.startedAt, workoutId: w.id });
+      best.set(e.exerciseId, b);
+    }
+  }
+  return events.reverse();
+}
