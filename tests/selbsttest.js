@@ -115,6 +115,18 @@ async function touchDrag(page, client, fromSel, toY) {
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).scope);
     check('Service Worker läuft im Unterpfad /stark/', scope === BASE, scope);
 
+    // ---------- Debug-Modus ----------
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('.page');
+    const noNewPlan = !(await page.$('[data-action=new-plan]'));
+    await page.goto(BASE + '#/uebungen');
+    await page.waitForSelector('.page');
+    const noNewEx = !(await page.$('[data-action=new-exercise]'));
+    check('Ohne Debug-Modus: keine neuen Pläne/Übungen', noNewPlan && noNewEx);
+    await page.goto(BASE + '#/einstellungen');
+    await page.click('[data-debug-toggle]');
+    check('Debug-Modus in den Einstellungen einschaltbar', await page.evaluate(() => localStorage.getItem('stark.debug') === '1'));
+
     // ---------- Übungen & Plan ----------
     await addExercise(page, 'Bankdrücken', 'Schulterblätter zusammen');
     await addExercise(page, 'Kniebeuge');
@@ -271,6 +283,7 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Ungültige Datei wird abgelehnt', (await p2.textContent('.dialog')).includes('Import nicht möglich'));
     await p2.click('.dialog button');
 
+    await p2.evaluate(() => localStorage.setItem('stark.debug', '1'));
     await addExercise(p2, 'Wird ersetzt');
     await p2.goto(BASE + '#/einstellungen');
     await p2.waitForSelector('[data-action=import]');
@@ -366,6 +379,12 @@ async function touchDrag(page, client, fromSel, toY) {
     await e1.nth(1).locator('[data-action=toggle-done]').click();
     await e1.nth(2).locator('[data-action=reps-plus]').click();
     check('Plus/Minus bei Wiederholungen im Training', (await e1.nth(2).locator('[data-field=reps]').inputValue()) === '11');
+    check('Training zeigt den Wiederholungsbereich', (await page.locator('#workout-entries > .plan-item').first().locator('[data-range-line]').textContent()).includes('9–12'));
+    const wGrips = await page.$$eval('#workout-entries .drag-handle', els => els.every(el => getComputedStyle(el).display === 'none'));
+    await page.click('#workout-entries ~ .stack [data-action=toggle-reorder]');
+    const wGripsOn = await page.$$eval('#workout-entries .drag-handle', els => els.every(el => getComputedStyle(el).display !== 'none'));
+    await page.click('#workout-entries ~ .stack [data-action=toggle-reorder]');
+    check('Training: Verschieben nur im Verschiebemodus', wGrips && wGripsOn);
     const t0 = (await e1.nth(0).locator('[data-hint]').textContent()) || '';
     for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-plus]').click();
     const t3 = await e1.nth(3).locator('[data-hint]').isVisible() ? await e1.nth(3).locator('[data-hint]').textContent() : '';
@@ -421,8 +440,16 @@ async function touchDrag(page, client, fromSel, toY) {
     const activeCount = await idb(page, async (all) => (await all('workouts')).filter(w => w.status === 'active').length);
     check('Immer nur ein aktives Training', activeCount === 1);
 
+    // Bereich fehlt im laufenden Training (z. B. vor dem Eintragen gestartet): wird aus dem Plan nachgetragen
+    await idb(page, async (all, put) => {
+      const w = (await all('workouts')).find(x => x.status === 'active');
+      w.entries.forEach(e => { delete e.repMin; delete e.repMax; });
+      await put('workouts', w);
+    });
     await page.reload();
     await page.click('#workout-banner');
+    await page.waitForSelector('#workout-entries [data-range-line]');
+    check('Wiederholungsbereich wird aus dem Plan nachgetragen', (await page.textContent('#workout-entries [data-range-line]')).includes('9–12'));
     await page.waitForSelector('#workout-entries');
     const r1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');
     check('Eingeklappter Zustand bleibt nach Neuladen', await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed')));
@@ -443,7 +470,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/verlauf');
     await page.waitForSelector('#history-list');
     const hist = await page.textContent('#history-list');
-    check('Verlauf-Liste zeigt Plan, Übungen und Werte', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('65 kg × 10') && hist.includes('Seitheben'));
+    check('Verlauf-Liste zeigt Plan und Übungen, Werte erst im Detail', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('Seitheben') && !hist.includes('kg'));
     check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
     const bd = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
     await page.goto(BASE + '#/uebungen/' + bd.id);
@@ -461,6 +488,13 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('.page .empty');
     const left = await idb(page, async (all) => ({ wo: (await all('workouts')).length, plan: (await all('plans'))[0] }));
     check('Training im Verlauf löschbar, Sollwerte bleiben', left.wo === 0 && left.plan.items[0].sets[1].weight === 65);
+
+    // Debug-Modus aus: Löschen und Anlegen verschwinden
+    await page.evaluate(() => localStorage.removeItem('stark.debug'));
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('#plan-list');
+    check('Debug aus: kein „Neuer Plan“', !(await page.$('[data-action=new-plan]')));
+    await page.evaluate(() => localStorage.setItem('stark.debug', '1'));
 
     // ---------- Kopfleiste ----------
     await page.goto(BASE + '#/plaene');

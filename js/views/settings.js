@@ -1,6 +1,6 @@
 // Einstellungen: Vorschläge (erster Punkt), Datensicherung (Export/Import), App-Infos.
 
-import { setContext, setTitle, rerender, APP_VERSION, checkForUpdate } from '../core.js';
+import { setContext, setTitle, rerender, APP_VERSION, checkForUpdate, isDebug, setDebug } from '../core.js';
 import { listSuggestions, del, getMeta, put } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, copyText, formatDate, plural } from '../ui.js';
 import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
@@ -103,6 +103,25 @@ export async function renderSettings(page) {
     window.dispatchEvent(new CustomEvent('stark:workout-changed'));
     toast(mode === 'replace' ? 'Daten ersetzt' : 'Daten zusammengeführt');
     rerender();
+  });
+
+  page.appendChild(html('<h3 class="section-title">Erweitert</h3>'));
+  const debugRow = html(`
+    <ul class="list">
+      <li>
+        <label class="list-item">
+          <div class="grow">
+            <div class="title">Debug-Modus</div>
+            <div class="sub">Neue Pläne und Übungen anlegen, Trainings im Verlauf löschen</div>
+          </div>
+          <input type="checkbox" class="switch" role="switch" data-debug-toggle ${isDebug() ? 'checked' : ''} aria-label="Debug-Modus">
+        </label>
+      </li>
+    </ul>`);
+  page.appendChild(debugRow);
+  debugRow.querySelector('[data-debug-toggle]').addEventListener('change', (e) => {
+    setDebug(e.target.checked);
+    toast(e.target.checked ? 'Debug-Modus an' : 'Debug-Modus aus');
   });
 
   const updateBtn = html(`<button type="button" class="btn block secondary mt-lg" data-action="check-update">${icons.refresh}<span>Nach Updates suchen</span></button>`);

@@ -1,7 +1,7 @@
 // Aktives Training: Sätze abhaken, Werte anpassen, Übungen/Sätze ändern, Stoppuhr, Beenden.
 
-import { setContext, setTitle, navigate, registerFlusher, onSecond } from '../core.js';
-import { listExercises, saveExercise } from '../db.js';
+import { setContext, setTitle, navigate, registerFlusher, onSecond, isDebug } from '../core.js';
+import { listExercises, saveExercise, get } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged } from '../workout.js';
@@ -18,8 +18,7 @@ function hintHtml(set, entry) {
 
 function entrySummary(entry) {
   const done = entry.sets.filter(s => s.done).length;
-  const range = formatRepRange(entry.repMin, entry.repMax);
-  return `${done} von ${plural(entry.sets.length, 'Satz', 'Sätzen')} erledigt${range ? ` · Bereich ${range}` : ''}`;
+  return `${done} von ${plural(entry.sets.length, 'Satz', 'Sätzen')} erledigt`;
 }
 
 export async function renderWorkout(page) {
@@ -36,6 +35,22 @@ export async function renderWorkout(page) {
     return;
   }
   const exById = new Map(exercises.map(e => [e.id, e]));
+
+  // Wiederholungsbereich aus dem Plan nachtragen (z. B. für Trainings, die vor dem Eintragen gestartet wurden)
+  let rangeFilled = false;
+  if (workout.planId && workout.entries.some(e => e.planItemId && !e.repMin && !e.repMax)) {
+    const plan = await get('plans', workout.planId);
+    const byItem = new Map((plan ? plan.items : []).map(i => [i.id, i]));
+    for (const e of workout.entries) {
+      const pi = byItem.get(e.planItemId);
+      if (pi && !e.repMin && !e.repMax && (pi.repMin || pi.repMax)) {
+        e.repMin = pi.repMin || null;
+        e.repMax = pi.repMax || null;
+        rangeFilled = true;
+      }
+    }
+  }
+
   const updateContext = () => setContext('Training', `Plan „${workout.planName}“ (${plural(workout.entries.length, 'Übung', 'Übungen')}, ${countDone(workout)}/${countSets(workout)} Sätze erledigt)`);
   updateContext();
 
@@ -90,12 +105,21 @@ export async function renderWorkout(page) {
   updateProgress();
 
   page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
-  const listEl = html('<ul class="plan-items workout-entries" id="workout-entries"></ul>');
+  const listEl = html('<ul class="plan-items workout-entries no-reorder" id="workout-entries"></ul>');
   page.appendChild(listEl);
   page.appendChild(html(`
     <div class="stack mt">
       <button type="button" class="btn secondary block" data-action="add-entry">${icons.plus}<span>Übung hinzufügen</span></button>
+      <button type="button" class="btn secondary block" data-action="toggle-reorder" aria-pressed="false">${icons.grip}<span>Reihenfolge ändern</span></button>
     </div>`));
+  // Verschiebemodus: Griffe nur nach Tippen auf den Knopf, Sätze dabei eingeklappt
+  const reorderBtn = page.querySelector('[data-action="toggle-reorder"]');
+  reorderBtn.addEventListener('click', () => {
+    const on = listEl.classList.toggle('no-reorder') === false;
+    listEl.classList.toggle('reorder', on);
+    reorderBtn.setAttribute('aria-pressed', String(on));
+    reorderBtn.querySelector('span').textContent = on ? 'Fertig' : 'Reihenfolge ändern';
+  });
   page.appendChild(html(`
     <div class="stack mt-lg">
       <button type="button" class="btn block" data-action="finish">${icons.check}<span>Training beenden</span></button>
@@ -131,6 +155,7 @@ export async function renderWorkout(page) {
             <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             <span class="grow">
               <span class="title" style="display:block">${esc(entry.exerciseName)}</span>
+              ${formatRepRange(entry.repMin, entry.repMax) ? `<span class="range-line" data-range-line>Wdh.-Bereich ${esc(formatRepRange(entry.repMin, entry.repMax))}</span>` : ''}
               <span class="sub" style="display:block" data-summary>${esc(entrySummary(entry))}</span>
             </span>
           </button>
@@ -159,6 +184,7 @@ export async function renderWorkout(page) {
       : '<li class="empty" style="padding:24px 8px">Keine Übungen im Training.</li>';
   }
   renderEntries();
+  if (rangeFilled) scheduleSave(0);
 
   const rerenderEntry = (entry) => {
     const old = listEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
@@ -320,9 +346,9 @@ export async function renderWorkout(page) {
   page.querySelector('[data-action="add-entry"]').addEventListener('click', () => {
     const content = html(`
       <div>
-        <div class="stack" style="margin-bottom:12px">
+        ${isDebug() ? `<div class="stack" style="margin-bottom:12px">
           <button type="button" class="btn secondary block" data-action="create-exercise">${icons.plus}<span>Neue Übung anlegen</span></button>
-        </div>
+        </div>` : ''}
         ${exercises.length
           ? `<ul class="list">${exercises.map(ex => `
               <li><button type="button" class="list-item" data-pick="${esc(ex.id)}">

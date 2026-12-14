@@ -1,6 +1,6 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
-import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher } from '../core.js';
+import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebug } from '../core.js';
 import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
@@ -15,18 +15,21 @@ export async function renderList(page) {
   setContext('Trainingspläne');
   const plans = await listPlans();
 
-  const toolbar = html(`
-    <div class="toolbar">
-      <button type="button" class="btn" data-action="new-plan">${icons.plus}<span>Neuer Plan</span></button>
-    </div>`);
-  page.appendChild(toolbar);
-  toolbar.querySelector('button').addEventListener('click', createPlan);
+  // Neue Pläne nur im Debug-Modus (Einstellungen)
+  if (isDebug()) {
+    const toolbar = html(`
+      <div class="toolbar">
+        <button type="button" class="btn" data-action="new-plan">${icons.plus}<span>Neuer Plan</span></button>
+      </div>`);
+    page.appendChild(toolbar);
+    toolbar.querySelector('button').addEventListener('click', createPlan);
+  }
 
   if (!plans.length) {
     page.appendChild(html(`
       <div class="empty">
         <strong>Noch keine Trainingspläne</strong>
-        Erstelle einen Plan und füge Übungen mit Sätzen, Gewicht und Wiederholungen hinzu.
+        ${isDebug() ? 'Erstelle einen Plan und füge Übungen mit Sätzen, Gewicht und Wiederholungen hinzu.' : 'Neue Pläne legst du im Debug-Modus an (Einstellungen) oder importierst sie.'}
       </div>`));
     return;
   }
@@ -382,9 +385,9 @@ export async function renderEditor(page, [planId]) {
   function openAddSheet() {
     const content = html(`
       <div>
-        <div class="stack" style="margin-bottom:12px">
+        ${isDebug() ? `<div class="stack" style="margin-bottom:12px">
           <button type="button" class="btn secondary block" data-action="create-exercise">${icons.plus}<span>Neue Übung anlegen</span></button>
-        </div>
+        </div>` : ''}
         ${exercises.length > 8 ? '<input class="input search" type="search" placeholder="Übung suchen" aria-label="Übung suchen" autocomplete="off">' : ''}
         ${exercises.length
           ? `<ul class="list">${exercises.map(ex => `
