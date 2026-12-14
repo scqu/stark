@@ -1,7 +1,7 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
 import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebug } from '../core.js';
-import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue } from '../db.js';
+import { get, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden } from '../db.js';
 import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
@@ -14,10 +14,12 @@ function setCount(plan) { return plan.items.reduce((n, i) => n + i.sets.length, 
 export async function renderList(page) {
   setSwitchTitle('plaene', 'Trainingspläne');
   setContext('Trainingspläne');
-  const plans = await listPlans();
+  const debug = isDebug();
+  // Ausgeblendete Pläne sieht man nur im Debug-Modus (dort ein- und ausblendbar)
+  const plans = (await listPlans()).filter(p => debug || !p.hidden);
 
   // Neue Pläne nur im Debug-Modus (Einstellungen)
-  if (isDebug()) {
+  if (debug) {
     const toolbar = html(`
       <div class="toolbar">
         <button type="button" class="btn" data-action="new-plan">${icons.plus}<span>Neuer Plan</span></button>
@@ -30,32 +32,67 @@ export async function renderList(page) {
     page.appendChild(html(`
       <div class="empty">
         <strong>Noch keine Trainingspläne</strong>
-        ${isDebug() ? 'Erstelle einen Plan und füge Übungen mit Sätzen, Gewicht und Wiederholungen hinzu.' : 'Neue Pläne legst du im Debug-Modus an (Einstellungen) oder importierst sie.'}
+        ${debug ? 'Erstelle einen Plan und füge Übungen mit Sätzen, Gewicht und Wiederholungen hinzu.' : 'Neue Pläne legst du im Debug-Modus an (Einstellungen) oder importierst sie.'}
       </div>`));
     return;
   }
-  const list = html('<ul class="list" id="plan-list"></ul>');
+  const list = html('<ul class="list no-reorder" id="plan-list"></ul>');
+  const subText = (p) => `${plural(p.items.length, 'Übung', 'Übungen')} · ${plural(setCount(p), 'Satz', 'Sätze')}${p.hidden ? ' · ausgeblendet' : ''}`;
   for (const p of plans) {
     list.appendChild(html(`
-      <li class="list-row" data-plan-id="${esc(p.id)}">
+      <li class="list-row${p.hidden ? ' is-hidden' : ''}" data-plan-id="${esc(p.id)}" data-sort-id="${esc(p.id)}">
+        ${debug ? `<button type="button" class="drag-handle" aria-label="${esc(p.name)} verschieben">${icons.grip}</button>` : ''}
         <button type="button" class="play-btn" data-action="play" aria-label="Training „${esc(p.name)}“ starten">${icons.play}</button>
         <a class="list-item" href="#/plaene/${esc(p.id)}">
           <div class="grow">
             <div class="title">${esc(p.name)}</div>
-            <div class="sub">${plural(p.items.length, 'Übung', 'Übungen')} · ${plural(setCount(p), 'Satz', 'Sätze')}</div>
+            <div class="sub" data-plan-sub>${subText(p)}</div>
           </div>
           ${icons.chevron}
         </a>
+        ${debug ? `<button type="button" class="icon-btn" data-action="toggle-hidden" aria-pressed="${p.hidden ? 'true' : 'false'}"
+          aria-label="${esc(p.name)} ${p.hidden ? 'einblenden' : 'ausblenden'}">${p.hidden ? icons.eyeOff : icons.eye}</button>` : ''}
       </li>`));
   }
   page.appendChild(list);
 
   list.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-action="play"]');
+    const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    const plan = plans.find(p => p.id === btn.closest('[data-plan-id]').dataset.planId);
-    if (plan) await playPlan(plan);
+    const row = btn.closest('[data-plan-id]');
+    const plan = plans.find(p => p.id === row.dataset.planId);
+    if (!plan) return;
+    if (btn.dataset.action === 'play') { await playPlan(plan); return; }
+    if (btn.dataset.action === 'toggle-hidden') {
+      plan.hidden = !plan.hidden;
+      await setPlanHidden(plan.id, plan.hidden);
+      row.classList.toggle('is-hidden', plan.hidden);
+      row.querySelector('[data-plan-sub]').textContent = subText(plan);
+      btn.innerHTML = plan.hidden ? icons.eyeOff : icons.eye;
+      btn.setAttribute('aria-pressed', String(plan.hidden));
+      btn.setAttribute('aria-label', `${plan.name} ${plan.hidden ? 'einblenden' : 'ausblenden'}`);
+      toast(plan.hidden ? 'Plan ausgeblendet' : 'Plan eingeblendet');
+    }
   });
+
+  if (!debug) return;
+
+  // Reihenfolge ändern (nur Debug-Modus): Griffe erscheinen erst im Verschiebemodus
+  const reorderBtn = html(`<button type="button" class="btn secondary block mt" data-action="toggle-plan-reorder" aria-pressed="false">${icons.grip}<span>Reihenfolge ändern</span></button>`);
+  page.appendChild(reorderBtn);
+  reorderBtn.addEventListener('click', () => {
+    const on = list.classList.toggle('no-reorder') === false;
+    list.classList.toggle('reorder', on);
+    reorderBtn.setAttribute('aria-pressed', String(on));
+    reorderBtn.querySelector('span').textContent = on ? 'Fertig' : 'Reihenfolge ändern';
+  });
+  const unsortable = makeSortable(list, {
+    handleSelector: '.drag-handle',
+    itemSelector: '.list-row',
+    scrollContainer: document.getElementById('view'),
+    onEnd: (order) => { savePlanOrder(order).catch(console.error); },
+  });
+  return unsortable;
 }
 
 /** Startet ein Training. Läuft schon eins, gibt es nur einen Hinweis. */

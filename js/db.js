@@ -3,7 +3,9 @@
 // Datenmodell (Schema-Version 1)
 // ------------------------------
 // exercises   { id, name, notes, createdAt, updatedAt }
-// plans       { id, name, items: PlanItem[], createdAt, updatedAt }
+// plans       { id, name, items: PlanItem[], order?, hidden?, createdAt, updatedAt }
+//   order     Position in der Planliste (fehlt = hinten, nach Name); hidden = ausgeblendet
+//             (beide optional, alte Datensätze brauchen keine Migration)
 //   PlanItem  { id, exerciseId, sets: PlanSet[] }
 //   PlanSet   { weight (kg, Dezimalzahl), reps (ganze Zahl) }   -> Sollwerte
 // suggestions { id, createdAt, context: { screen, route, details }, text, status: 'open'|'done', doneAt }
@@ -168,9 +170,32 @@ export async function deleteExerciseCascade(exerciseId) {
 
 // ---------- Pläne ----------
 
+const planPos = (p) => (Number.isFinite(p.order) ? p.order : Infinity);
+
+/** Alle Pläne in der eingestellten Reihenfolge (ohne Position: nach Name). */
 export async function listPlans() {
   const all = await getAll('plans');
-  return all.sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+  return all.sort((a, b) => (planPos(a) - planPos(b)) || a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+}
+
+/** Speichert die Reihenfolge der Pläne (Liste von IDs) in einer Transaktion. */
+export async function savePlanOrder(ids) {
+  const db = await openDB();
+  const tx = db.transaction('plans', 'readwrite');
+  const store = tx.objectStore('plans');
+  const all = await promisify(store.getAll());
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  for (const p of all) {
+    const order = pos.has(p.id) ? pos.get(p.id) : ids.length + (Number.isFinite(p.order) ? p.order : 0);
+    if (p.order !== order) store.put({ ...p, order });
+  }
+  await txDone(tx);
+}
+
+/** Plan aus- oder einblenden. */
+export async function setPlanHidden(id, hidden) {
+  const p = await get('plans', id);
+  if (p) await put('plans', { ...p, hidden: !!hidden });
 }
 
 export function newPlanItem(exerciseId, template) {
@@ -193,6 +218,8 @@ export async function savePlan(plan) {
       repMin: toRangeValue(i.repMin),
       repMax: toRangeValue(i.repMax),
     })),
+    ...(Number.isFinite(plan.order) ? { order: plan.order } : {}),
+    ...(plan.hidden ? { hidden: true } : {}),
     createdAt: plan.createdAt || t,
     updatedAt: t,
   };

@@ -95,8 +95,8 @@ export async function renderWorkout(page) {
         <span class="rest-text" data-rest-text></span>
         <div class="rest-actions">
           <button type="button" class="btn ghost rest-adjust" data-action="rest-minus" aria-label="Pause um 15 Sekunden verkürzen">−15</button>
-          <button type="button" class="btn ghost rest-adjust" data-action="rest-plus" aria-label="Pause um 15 Sekunden verlängern">+15</button>
           <button type="button" class="btn ghost rest-skip" data-action="skip-rest">Überspringen</button>
+          <button type="button" class="btn ghost rest-adjust" data-action="rest-plus" aria-label="Pause um 15 Sekunden verlängern">+15</button>
         </div>
       </div>
     </div>`);

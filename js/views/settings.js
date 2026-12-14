@@ -137,7 +137,7 @@ export async function renderSettings(page) {
         <label class="list-item">
           <div class="grow">
             <div class="title">Debug-Modus</div>
-            <div class="sub">Neue Pläne und Übungen anlegen, Trainings löschen. Schaltet sich beim Schließen der App aus.</div>
+            <div class="sub">Vorschläge erfassen, Pläne anlegen, sortieren und ausblenden, Übungen anlegen, Trainings löschen. Schaltet sich beim Schließen der App aus.</div>
           </div>
           <input type="checkbox" class="switch" role="switch" data-debug-toggle ${isDebug() ? 'checked' : ''} aria-label="Debug-Modus">
         </label>
@@ -182,7 +182,7 @@ export async function renderSuggestions(page) {
   page.appendChild(html(`
     <div class="card" style="padding:14px;margin-bottom:8px">
       <p class="muted small" style="margin:0 0 12px">
-        Neue Vorschläge erfasst du auf jedem Bildschirm über die Glühbirne oben links.
+        Neue Vorschläge erfasst du im Debug-Modus auf jedem Bildschirm über die Glühbirne oben links.
         „Prompt kopieren“ erzeugt einen Auftrag für Claude Code mit allen offenen Vorschlägen.
       </p>
       <button type="button" class="btn block" data-action="copy-prompt" ${open.length ? '' : 'disabled'}>

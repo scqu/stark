@@ -2,7 +2,7 @@
 
 import { openDB, getMeta, setMeta, now } from './db.js';
 import { toast, hasOverlay } from './ui.js';
-import { APP_VERSION, getContext, setRenderHook, navigate, flushAll, onSecond, setSwRegistration } from './core.js';
+import { APP_VERSION, getContext, setRenderHook, navigate, flushAll, onSecond, setSwRegistration, applyDebugUi, isDebug } from './core.js';
 import { openSuggestionSheet, syncDoneSuggestions } from './suggestions.js';
 import * as startView from './views/start.js';
 import * as exercisesView from './views/exercises.js';
@@ -53,6 +53,7 @@ async function render() {
     else t.removeAttribute('aria-current');
   });
   backBtn.hidden = !route.back;
+  applyDebugUi();
   backBtn.dataset.target = route.back || '';
 
   const page = document.createElement('div');
@@ -108,8 +109,9 @@ backBtn.addEventListener('click', () => {
   navigate(target);
 });
 
+applyDebugUi();
 document.getElementById('suggest-btn').addEventListener('click', () => {
-  if (hasOverlay()) return;
+  if (hasOverlay() || !isDebug()) return;
   openSuggestionSheet(getContext());
 });
 
