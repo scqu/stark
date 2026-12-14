@@ -1,8 +1,8 @@
 // Einstellungen: Vorschläge (erster Punkt), Datensicherung (Export/Import), App-Infos.
 
-import { setContext, setTitle, rerender, APP_VERSION } from '../core.js';
-import { listSuggestions, del, getMeta } from '../db.js';
-import { esc, html, icons, toast, confirmDialog, choiceDialog, copyText, formatDate, plural } from '../ui.js';
+import { setContext, setTitle, rerender, APP_VERSION, checkForUpdate } from '../core.js';
+import { listSuggestions, del, getMeta, put } from '../db.js';
+import { esc, html, icons, toast, confirmDialog, choiceDialog, promptDialog, copyText, formatDate, plural } from '../ui.js';
 import { buildBackup, backupToFile, deliverFile, markBackupDone, readBackupFile, applyImport } from '../backup.js';
 import { buildPrompt, describeContext, syncDoneSuggestions } from '../suggestions.js';
 import { reminderNotice } from './common.js';
@@ -105,6 +105,23 @@ export async function renderSettings(page) {
     rerender();
   });
 
+  const updateBtn = html(`<button type="button" class="btn block secondary mt-lg" data-action="check-update">${icons.refresh}<span>Nach Updates suchen</span></button>`);
+  page.appendChild(updateBtn);
+  updateBtn.addEventListener('click', async () => {
+    const label = updateBtn.querySelector('span');
+    updateBtn.disabled = true;
+    label.textContent = 'Suche …';
+    const result = await checkForUpdate();
+    if (result === 'updating') { label.textContent = 'Update wird installiert …'; return; }
+    updateBtn.disabled = false;
+    label.textContent = 'Nach Updates suchen';
+    toast({
+      current: `Stark ist aktuell (Version ${APP_VERSION})`,
+      offline: 'Keine Internetverbindung',
+      unsupported: 'Updates sind hier nicht möglich',
+      error: 'Update-Suche fehlgeschlagen',
+    }[result]);
+  });
   page.appendChild(html(`<p class="app-version" data-version>Version ${esc(APP_VERSION)}</p>`));
 
   return () => window.removeEventListener('stark:data-changed', onChange);
@@ -121,7 +138,7 @@ export async function renderSuggestions(page) {
   page.appendChild(html(`
     <div class="card" style="padding:14px;margin-bottom:8px">
       <p class="muted small" style="margin:0 0 12px">
-        Neue Vorschläge erfasst du auf jedem Bildschirm über die Glühbirne oben rechts.
+        Neue Vorschläge erfasst du auf jedem Bildschirm über die Glühbirne oben links.
         „Prompt kopieren“ erzeugt einen Auftrag für Claude Code mit allen offenen Vorschlägen.
       </p>
       <button type="button" class="btn block" data-action="copy-prompt" ${open.length ? '' : 'disabled'}>
@@ -140,6 +157,7 @@ export async function renderSuggestions(page) {
       <div class="suggestion-context">Kontext: ${esc(describeContext(s.context))}</div>
       ${s.status === 'open' ? `
         <div class="suggestion-actions">
+          <button type="button" class="btn ghost" data-action="edit-suggestion" aria-label="Vorschlag ${esc(s.id)} bearbeiten">${icons.edit}<span>Bearbeiten</span></button>
           <button type="button" class="btn ghost" data-action="delete-suggestion" aria-label="Vorschlag ${esc(s.id)} löschen">${icons.trash}<span>Löschen</span></button>
         </div>` : `<div class="suggestion-context">Erledigt am ${esc(formatDate(s.doneAt))}</div>`}
     </div>`;
@@ -165,6 +183,16 @@ export async function renderSuggestions(page) {
     if (btn.dataset.action === 'copy-prompt') {
       const ok = await copyText(buildPrompt(open));
       toast(ok ? 'Prompt kopiert – jetzt in Claude Code einfügen' : 'Kopieren nicht möglich');
+    }
+    if (btn.dataset.action === 'edit-suggestion') {
+      const id = btn.closest('[data-suggestion-id]').dataset.suggestionId;
+      const s = open.find(x => x.id === id);
+      if (!s) return;
+      const text = await promptDialog({ title: 'Vorschlag bearbeiten', value: s.text, multiline: true, confirmLabel: 'Speichern' });
+      if (!text || text === s.text) return;
+      await put('suggestions', { ...s, text });
+      toast('Vorschlag gespeichert');
+      rerender();
     }
     if (btn.dataset.action === 'delete-suggestion') {
       const id = btn.closest('[data-suggestion-id]').dataset.suggestionId;

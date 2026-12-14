@@ -2,7 +2,7 @@
 
 import { openDB, getMeta, setMeta, now } from './db.js';
 import { toast, hasOverlay } from './ui.js';
-import { APP_VERSION, getContext, setRenderHook, navigate, flushAll, onSecond } from './core.js';
+import { APP_VERSION, getContext, setRenderHook, navigate, flushAll, onSecond, setSwRegistration } from './core.js';
 import { openSuggestionSheet, syncDoneSuggestions } from './suggestions.js';
 import * as startView from './views/start.js';
 import * as exercisesView from './views/exercises.js';
@@ -48,7 +48,7 @@ async function render() {
   await flushAll();
   if (token !== renderToken) return;
 
-  document.querySelectorAll('.tab').forEach(t => {
+  document.querySelectorAll('.tab, #settings-btn').forEach(t => {
     if (t.dataset.tab === route.tab) t.setAttribute('aria-current', 'page');
     else t.removeAttribute('aria-current');
   });
@@ -132,17 +132,9 @@ async function setupServiceWorker() {
     location.reload();
   });
   try {
-    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
-    // Update-Prüfung höchstens alle 15 Minuten (spart Netz und Akku)
-    let lastCheck = 0;
-    const check = () => {
-      if (!navigator.onLine || Date.now() - lastCheck < 15 * 60 * 1000) return;
-      lastCheck = Date.now();
-      reg.update().catch(() => {});
-    };
-    check();
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
-    window.addEventListener('online', check);
+    // Updates werden nur noch manuell geprüft (Einstellungen → „Nach Updates suchen“).
+    // Lädt der Browser selbst eine neue Version, wartet sie, bis man sie dort übernimmt.
+    setSwRegistration(await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }));
   } catch (err) {
     console.warn('Service Worker konnte nicht registriert werden:', err);
   }

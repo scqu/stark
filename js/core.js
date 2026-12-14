@@ -86,3 +86,37 @@ export function onSecond(fn) {
   scheduleSecond();
   return () => { secondListeners.delete(fn); scheduleSecond(); };
 }
+
+// ---------- Updates (nur manuell) ----------
+
+let swRegistration = null;
+export function setSwRegistration(reg) { swRegistration = reg; }
+
+function waitInstalled(worker) {
+  if (!worker) return Promise.resolve(null);
+  if (worker.state === 'installed') return Promise.resolve(worker);
+  return new Promise(resolve => {
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'installed') resolve(worker);
+      else if (worker.state === 'redundant') resolve(null);
+    });
+  });
+}
+
+/**
+ * Sucht nach einer neuen Version und übernimmt sie sofort (die App lädt dann neu).
+ * Ergebnis: 'updating' | 'current' | 'offline' | 'unsupported' | 'error'
+ */
+export async function checkForUpdate() {
+  if (!swRegistration) return 'unsupported';
+  if (!navigator.onLine) return 'offline';
+  try {
+    await swRegistration.update();
+  } catch {
+    return 'error';
+  }
+  const worker = swRegistration.waiting || await waitInstalled(swRegistration.installing);
+  if (!worker) return 'current';
+  worker.postMessage({ type: 'SKIP_WAITING' });
+  return 'updating';
+}

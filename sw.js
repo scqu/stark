@@ -1,11 +1,11 @@
 // Stark – Service Worker
-// Cacht alle App-Dateien für den Offline-Betrieb. Bei einer neuen Version
-// (version.js UND SW_VERSION hier erhöhen) lädt er alle Dateien neu,
-// übernimmt sofort und die App lädt sich automatisch neu.
+// Cacht alle App-Dateien für den Offline-Betrieb. Eine neue Version
+// (version.js UND SW_VERSION hier erhöhen) wird nur übernommen, wenn man in
+// den Einstellungen „Nach Updates suchen“ antippt; dann lädt die App neu.
 
 // Muss identisch mit self.APP_VERSION in version.js sein.
 // (Steht zusätzlich hier, weil Browser nur Änderungen an sw.js selbst zuverlässig erkennen.)
-const SW_VERSION = '1.1.5';
+const SW_VERSION = '1.1.6';
 
 importScripts('./version.js');
 const VERSION = self.APP_VERSION || SW_VERSION;
@@ -51,7 +51,8 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE_NAME);
     // cache: 'reload' umgeht den HTTP-Cache (GitHub Pages cacht bis zu 10 Minuten)
     await cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' })));
-    await self.skipWaiting();
+    // Erste Installation sofort aktivieren; Updates warten auf die manuelle Übernahme.
+    if (!self.registration.active) await self.skipWaiting();
   })());
 });
 
@@ -66,6 +67,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') { self.skipWaiting(); return; }
   if (event.data && event.data.type === 'GET_VERSION' && event.ports[0]) {
     event.ports[0].postMessage({ version: VERSION });
   }

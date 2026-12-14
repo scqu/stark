@@ -102,8 +102,10 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Logo (Schriftzug und Hantel) in Akzentfarbe Lila', await page.evaluate(() =>
       getComputedStyle(document.querySelector('.wordmark')).color === 'rgb(124, 58, 237)' &&
       getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(124, 58, 237)'));
-    check('Tab-Leiste ohne Übungen-Tab (Übungen über den Umschalter)', await page.evaluate(() =>
-      document.querySelectorAll('.tabbar .tab').length === 4 && !document.querySelector('.tabbar [data-tab=uebungen]')));
+    check('Tab-Leiste nur Start, Pläne, Verlauf', await page.evaluate(() =>
+      [...document.querySelectorAll('.tabbar .tab')].map(t => t.dataset.tab).join() === 'start,plaene,verlauf'));
+    check('Kopfleiste: Vorschlag oben links, Einstellungen oben rechts', await page.evaluate(() =>
+      !!document.querySelector('.topbar-left #suggest-btn') && document.querySelector('.topbar-right #settings-btn')?.getAttribute('href') === '#/einstellungen'));
     check('Keine Animationen oder Übergänge im CSS', await page.evaluate(() =>
       [...document.styleSheets].every(sh => [...sh.cssRules].every(r =>
         !(r instanceof CSSKeyframesRule) && !/(^|[^-])(animation|transition)\s*:/.test(r.cssText)))));
@@ -163,9 +165,19 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForTimeout(500);
     check('Drag & Drop (Touch) ändert Reihenfolge', JSON.stringify(await itemOrder(page)) === JSON.stringify(['Bankdrücken', 'Bankdrücken', 'Kniebeuge']), (await itemOrder(page)).join(', '));
 
+    // Wiederholungsbereich pro Übung mit Hinweis unter dem Satz
+    await page.click('[data-action=toggle-reorder]');
+    const firstItem = page.locator('#plan-items > .plan-item').first();
+    await firstItem.locator('[data-range=repMin]').fill('9');
+    await firstItem.locator('[data-range=repMax]').fill('12');
+    const hint0 = firstItem.locator('.set-row').nth(0).locator('[data-hint]');
+    check('Plan: Hinweis „Gewicht reduzieren“ unter dem Bereich', await hint0.isVisible() && (await hint0.textContent()).includes('reduzieren') && !(await firstItem.locator('.set-row').nth(1).locator('[data-hint]').isVisible()));
+    await page.waitForTimeout(700);
+
     await page.reload();
     await page.waitForSelector('#plan-items');
     const plan = (await idb(page, async (all) => all('plans')))[0];
+    check('Plan: Wiederholungsbereich gespeichert', plan.items[0].repMin === 9 && plan.items[0].repMax === 12, JSON.stringify([plan.items[0].repMin, plan.items[0].repMax]));
     const s = plan.items[0].sets;
     check('Sollwerte gespeichert (4 Sätze, 62,5 kg × 8, 0,5er-Schritte)',
       s.length === 4 && s[0].weight === 62.5 && s[0].reps === 8 && s[1].weight === 1,
@@ -190,6 +202,14 @@ async function touchDrag(page, client, fromSel, toY) {
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
     check('„Prompt kopieren“ enthält offene Vorschläge + Anweisungen',
       prompt.includes(sugg.id) && prompt.includes('Pausentimer') && prompt.includes('suggestions-done.json') && prompt.includes('App-Version'));
+    // Vorschlag bearbeiten
+    await page.click('[data-action=edit-suggestion]');
+    await page.fill('.dialog #prompt-input', 'Pausentimer zwischen den Sätzen, 90 s');
+    await page.click('.dialog button[type=submit]');
+    await page.waitForSelector('.overlay', { state: 'detached' });
+    await page.waitForTimeout(300);
+    const edited = (await idb(page, async (all) => all('suggestions')))[0];
+    check('Offenen Vorschlag bearbeiten', edited.text.endsWith('90 s') && edited.id === sugg.id && (await page.textContent('#open-suggestions')).includes('90 s'));
     check('Prompt enthält keine Namen oder IDs von Plänen oder Übungen', !prompt.includes('Push A') && !prompt.includes('Bankdrücken') && !prompt.includes('Kniebeuge') && !prompt.includes(plan.id) && prompt.includes('#/plaene/…'));
 
     // ---------- Löschwarnung ----------
@@ -309,11 +329,26 @@ async function touchDrag(page, client, fromSel, toY) {
     // ---------- Update ----------
     overrides.set('version.js', fs.readFileSync(path.join(ROOT, 'version.js'), 'utf8').replace(/APP_VERSION = '[^']+'/, "APP_VERSION = '9.9.9'"));
     overrides.set('sw.js', fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').replace(/SW_VERSION = '[^']+'/, "SW_VERSION = '9.9.9'"));
+    // Der Browser findet die neue Version selbst – sie darf aber erst nach Knopfdruck aktiv werden
+    const oldVersion = await page.evaluate(() => self.APP_VERSION);
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting), null, { timeout: 15000 }).catch(() => {});
+    await page.reload();
+    await page.waitForSelector('.wordmark');
+    await page.waitForTimeout(500);
+    const vWait = await page.evaluate(() => self.APP_VERSION);
+    check('Update: neue Version wartet ohne Knopfdruck', vWait === oldVersion && await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => !!r.waiting)), `Version ${vWait}`);
+    await page.click('#settings-btn');
+    await page.waitForSelector('[data-action=check-update]');
+    await page.click('[data-action=check-update]');
     await page.waitForFunction(() => self.APP_VERSION === '9.9.9', null, { timeout: 15000 }).catch(() => {});
     const v = await page.evaluate(() => self.APP_VERSION);
     const keys = await page.evaluate(async () => (await caches.keys()).join(','));
-    check('Update: neue Version wird automatisch übernommen', v === '9.9.9' && keys === 'stark-9.9.9', `Version ${v}, Caches ${keys}`);
+    check('Update: „Nach Updates suchen“ übernimmt neue Version', v === '9.9.9' && keys === 'stark-9.9.9', `Version ${v}, Caches ${keys}`);
+    await page.waitForSelector('[data-action=check-update]');
+    await page.click('[data-action=check-update]');
+    await page.waitForSelector('.toast');
+    check('Update: ohne neue Version Hinweis „aktuell“', (await page.textContent('.toast')).includes('aktuell'));
     // Overrides bleiben aktiv, sonst würde der Service Worker mitten im Test zurück-„aktualisieren“.
 
     // ---------- Training ausführen ----------
@@ -331,6 +366,11 @@ async function touchDrag(page, client, fromSel, toY) {
     await e1.nth(1).locator('[data-action=toggle-done]').click();
     await e1.nth(2).locator('[data-action=reps-plus]').click();
     check('Plus/Minus bei Wiederholungen im Training', (await e1.nth(2).locator('[data-field=reps]').inputValue()) === '11');
+    const t0 = (await e1.nth(0).locator('[data-hint]').textContent()) || '';
+    for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-plus]').click();
+    const t3 = await e1.nth(3).locator('[data-hint]').isVisible() ? await e1.nth(3).locator('[data-hint]').textContent() : '';
+    for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-minus]').click();
+    check('Training: Hinweis reduzieren/erhöhen je nach Bereich', t0.includes('reduzieren') && t3.includes('erhöhen') && !(await e1.nth(3).locator('[data-hint]').isVisible()), `${t0} | ${t3}`);
     const pct = (await page.textContent('[data-progress-pct]')).trim();
     check('Fortschrittsleiste zeigt erledigte Sätze', pct === '29 %' && (await page.textContent('[data-progress]')).includes('2 von 7'), pct);
     await page.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
