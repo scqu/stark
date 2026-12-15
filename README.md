@@ -115,7 +115,7 @@ Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst od
 - **Einstellungen → Exportieren** erstellt eine Datei `stark-backup-JJJJ-MM-TT.json` mit allen Übungen, Plänen, Trainings und Vorschlägen und öffnet das iOS-Teilen-Menü. Wähle z. B. **In Dateien sichern** → iCloud Drive.
 - Unter **Was sichern?** wählst du die Datenarten aus (Übungen, Trainingspläne, Trainings, Vorschläge). Pläne nehmen ihre Übungen immer mit. Ein Teil-Backup heißt z. B. `stark-backup-JJJJ-MM-TT-uebungen-plaene.json`. Beim Import ersetzt oder ergänzt es nur die enthaltenen Datenarten. Die 14-Tage-Erinnerung setzt nur ein vollständiges Backup zurück.
 - **Einstellungen → Importieren** liest so eine Datei wieder ein. Die Datei wird vorher geprüft. Du entscheidest dann, ob deine bestehenden Daten **ersetzt** oder mit dem Backup **zusammengeführt** werden.
-- Ist das letzte Backup länger als **14 Tage** her, zeigt die App auf dem Start- und Einstellungsbildschirm einen Hinweis.
+- Gab es in den letzten **6 Tagen** kein Backup, zeigt die App auf dem Start- und Einstellungsbildschirm einen Hinweis.
 - Beim Start bittet die App das System um dauerhaften Speicher (`navigator.storage.persist()`).
 
 ---
@@ -124,7 +124,7 @@ Alle Daten liegen nur auf deinem iPhone (IndexedDB). Wenn du die App löschst od
 
 ### Vorschläge sammeln
 
-Im Debug-Modus (Einstellungen → Erweitert) ist oben links auf jedem Bildschirm eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
+Oben links auf jedem Bildschirm ist eine **Glühbirne**. Darüber schreibst du kurz, was anders sein soll. Die App speichert automatisch dazu, auf welchem Bildschirm du warst und welche Übung bzw. welcher Plan geöffnet war. Jeder Vorschlag bekommt eine ID wie `V-20261214-K7QM`.
 
 ### Vorschläge umsetzen lassen
 
@@ -192,14 +192,14 @@ Jeder Planeintrag hat eine eigene stabile `id` (`planItemId`). So lassen sich di
 - Das Training ist eine **Kopie** des Plans. Änderungen am Plan während des Trainings wirken sich nicht aus.
 - Gewicht und Wiederholungen sind mit den Sollwerten vorausgefüllt, beide mit Plus/Minus anpassbar. Satz **abhaken**. Eine Fortschrittsleiste oben zeigt, wie viele Sätze erledigt sind. Übungen lassen sich einklappen. Übungen und Sätze lassen sich hinzufügen, entfernen und per Drag & Drop umsortieren.
 - Eine **Stoppuhr** läuft ab Start, auch wenn die App geschlossen ist. Ein **Banner über der Tab-Leiste** führt zurück zum Training.
-- Alles wird bei jeder Änderung gespeichert. Es gibt kein Verwerfen, nur **Training beenden**.
+- Alles wird bei jeder Änderung gespeichert. **Training beenden** speichert es im Verlauf; ist kein Satz abgehakt, wird es stattdessen verworfen und nicht gespeichert. Abgehakte Sätze zeigen keinen Hinweis „Gewicht erhöhen/reduzieren“ mehr.
 - Beim Beenden werden die **abgehakten Werte als neue Sollwerte** in den Plan übernommen (nur Gewicht und Wiederholungen, der Aufbau des Plans bleibt). Nicht abgehakte Sätze bleiben unverändert und stehen im Verlauf als „nicht gemacht“.
 - Der **Verlauf** zeigt jedes Training mit Datum, Dauer und Übungen; Gewichte und Wiederholungen stehen erst in der Detailansicht. Im Debug-Modus lassen sich einzelne Trainings dort löschen (die Sollwerte im Plan bleiben dabei unverändert).
 - **Pausentimer:** Nach jedem abgehakten Satz startet eine Pause (Einstellungen → Pausentimer, Standard 1:30 min, in 15-s-Schritten, ganz links = aus). Die Endzeit wird gespeichert, die Pause läuft also weiter, wenn die App geschlossen ist. Mit −15 und +15 lässt sich die laufende Pause anpassen. Am Ende erscheint „Pause vorbei“ mit einem Ton (bei stummem iPhone eventuell nicht hörbar); während der Pause bleibt der Bildschirm an. Mitteilungen bei geschlossener App sind ohne Server nicht möglich.
 - **Rekord und Fortschritt:** Jeder erledigte Satz wird aus Gewicht und Wiederholungen bewertet (geschätzte Maximalkraft für 1 Wiederholung, Formel nach Epley: Gewicht × (1 + Wdh./30)). Der beste Satz ist der Rekord der Übung und wird in der Übung gespeichert. Die Übung zeigt außerdem den besten Satz je Training als Liste und kleine Kurve. Im Training steht unter jedem Satz „Letztes Mal …“, nach dem Beenden erscheint eine Zusammenfassung mit neuen Rekorden.
 - **Startseite:** Wochenziel als Balken („2 von 4 Trainings diese Woche“, Woche Montag bis Sonntag) mit Serie (Wochen in Folge mit erreichtem Ziel; das Ziel stellst du in den Einstellungen ein), das letzte Training zum Antippen und die letzten drei neuen Rekorde (nur echte Verbesserungen, das erste Training einer Übung zählt nicht).
 - **Rückgängig:** Nach dem Löschen oder Entfernen (Training, Plan, Übung, Übung aus Plan oder Training, Vorschlag) bietet der Hinweis unten einige Sekunden lang „Rückgängig“ an.
-- **Debug-Modus** (Einstellungen → Erweitert): Nur wenn er an ist, kann man neue Pläne und Übungen anlegen, Übungen und Trainings löschen (auch direkt in der Verlauf-Liste), Vorschläge erfassen sowie Pläne sortieren und ausblenden. Er gilt nur bis zum Schließen der App und ist danach wieder aus.
+- **Debug-Modus** (Einstellungen → Erweitert): Nur wenn er an ist, kann man neue Pläne und Übungen anlegen, Übungen und Trainings löschen (auch direkt in der Verlauf-Liste) sowie Pläne sortieren und ausblenden. Er gilt nur bis zum Schließen der App und ist danach wieder aus.
 
 ---
 

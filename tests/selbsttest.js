@@ -101,7 +101,7 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Startseite ohne Schriftzug „Stark“, nur Hantel', !(await page.$('.wordmark')) && !(await page.textContent('#view')).includes('Stark'));
     check('Hantel in Akzentfarbe Lila', await page.evaluate(() =>
       getComputedStyle(document.querySelector('.hero-dumbbell')).fill === 'rgb(124, 58, 237)'));
-    check('Ohne Debug-Modus: keine Glühbirne für Vorschläge', !(await page.isVisible('#suggest-btn')));
+    check('Glühbirne für Vorschläge auch ohne Debug-Modus sichtbar', await page.isVisible('#suggest-btn'));
     check('Start: Wochenziel 0 von 3, noch kein Training, keine Rekorde', (await page.textContent('[data-week-goal]')).includes('0 von 3 Trainings') &&
       (await page.textContent('[data-last-workout]')).includes('Noch kein Training') && (await page.textContent('[data-recent-records]')).includes('Noch keine'));
     const statsOk = await page.evaluate(async () => {
@@ -144,7 +144,6 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/einstellungen');
     await page.click('[data-debug-toggle]');
     check('Debug-Modus in den Einstellungen einschaltbar', await page.evaluate(() => sessionStorage.getItem('stark.debug') === '1'));
-    check('Debug-Modus: Glühbirne für Vorschläge sichtbar', await page.isVisible('#suggest-btn'));
     const fresh = await ctx.newPage(); // App neu geöffnet: Debug-Modus wieder aus
     await fresh.goto(BASE + '#/einstellungen');
     await fresh.waitForSelector('[data-debug-toggle]');
@@ -493,11 +492,21 @@ async function touchDrag(page, client, fromSel, toY) {
     const wGripsOn = await page.$$eval('#workout-entries .drag-handle', els => els.every(el => getComputedStyle(el).display !== 'none'));
     await page.click('#workout-entries ~ .stack [data-action=toggle-reorder]');
     check('Training: Verschieben nur im Verschiebemodus', wGrips && wGripsOn);
-    const t0 = (await e1.nth(0).locator('[data-hint]').textContent()) || '';
+    const doneNoHint = !(await e1.nth(0).locator('[data-hint]').isVisible()); // Satz 1 ist abgehakt (8 Wdh.)
+    for (let k = 0; k < 2; k++) await e1.nth(3).locator('[data-action=reps-minus]').click();
+    const t0 = await e1.nth(3).locator('[data-hint]').isVisible() ? await e1.nth(3).locator('[data-hint]').textContent() : '';
+    for (let k = 0; k < 2; k++) await e1.nth(3).locator('[data-action=reps-plus]').click();
     for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-plus]').click();
     const t3 = await e1.nth(3).locator('[data-hint]').isVisible() ? await e1.nth(3).locator('[data-hint]').textContent() : '';
     for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-minus]').click();
     check('Training: Hinweis reduzieren/erhöhen je nach Bereich', t0.includes('reduzieren') && t3.includes('erhöhen') && !(await e1.nth(3).locator('[data-hint]').isVisible()), `${t0} | ${t3}`);
+    for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-plus]').click();
+    await e1.nth(3).locator('[data-action=toggle-done]').click();
+    const hintDone = await e1.nth(3).locator('[data-hint]').isVisible();
+    await e1.nth(3).locator('[data-action=toggle-done]').click();
+    const hintUndone = await e1.nth(3).locator('[data-hint]').isVisible();
+    for (let k = 0; k < 3; k++) await e1.nth(3).locator('[data-action=reps-minus]').click();
+    check('Training: abgehakter Satz ohne Hinweis „Gewicht erhöhen“', doneNoHint && !hintDone && hintUndone);
     const pct = (await page.textContent('[data-progress-pct]')).trim();
     check('Fortschrittsleiste zeigt erledigte Sätze', pct === '29 %' && (await page.textContent('[data-progress]')).includes('2 von 7'), pct);
     await page.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
@@ -594,6 +603,19 @@ async function touchDrag(page, client, fromSel, toY) {
     const hist = await page.textContent('#history-list');
     check('Verlauf-Liste zeigt Plan und Übungen, Werte erst im Detail', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('Seitheben') && !hist.includes('kg'));
     check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
+    // Training ohne abgehakten Satz beenden: wird verworfen, nicht im Verlauf gespeichert
+    const woBefore = await idb(page, async (all) => (await all('workouts')).length);
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('#plan-list [data-action=play]');
+    await page.click('#plan-list [data-action=play]');
+    await page.waitForSelector('#workout-entries');
+    await page.click('[data-action=finish]');
+    await page.waitForSelector('.dialog');
+    const emptyMsg = await page.textContent('.dialog');
+    await page.click('.dialog button:has-text("Training verwerfen")');
+    await page.waitForSelector('.hero-dumbbell');
+    const woAfter = await idb(page, async (all) => all('workouts'));
+    check('Leeres Training wird nicht im Verlauf gespeichert', emptyMsg.includes('nicht im Verlauf') && woAfter.length === woBefore && !woAfter.some(w => w.status === 'active') && !(await page.isVisible('#workout-banner')), emptyMsg);
     await page.goto(BASE + '#/einstellungen');
     await page.click('[data-action=goal-plus]');
     await page.waitForTimeout(200);
@@ -712,8 +734,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.evaluate(() => sessionStorage.removeItem('stark.debug'));
     await page.reload(); // gleiche Route: neu laden, damit die Liste ohne Debug gezeichnet wird
     await page.waitForSelector('#plan-list');
-    check('Debug aus: ausgeblendeter Plan fehlt, keine Sortier-/Ausblendknöpfe', !(await page.$('[data-plan-id=pl_testzug]')) && !!(await page.$('[data-plan-id=pl_testzzz]')) &&
-      !(await page.$('#plan-list [data-action=toggle-hidden], [data-action=toggle-plan-reorder]')) && !(await page.isVisible('#suggest-btn')));
+    check('Debug aus: ausgeblendeter Plan fehlt, keine Sortier-/Ausblendknöpfe, Glühbirne bleibt', !(await page.$('[data-plan-id=pl_testzug]')) && !!(await page.$('[data-plan-id=pl_testzzz]')) &&
+      !(await page.$('#plan-list [data-action=toggle-hidden], [data-action=toggle-plan-reorder]')) && await page.isVisible('#suggest-btn'));
     await page.evaluate(async () => {
       const db = await new Promise(r => { const q = indexedDB.open('stark'); q.onsuccess = () => r(q.result); });
       await new Promise(r => { const tx = db.transaction('plans', 'readwrite'); tx.objectStore('plans').delete('pl_testzug'); tx.objectStore('plans').delete('pl_testzzz'); tx.oncomplete = r; });
@@ -743,12 +765,16 @@ async function touchDrag(page, client, fromSel, toY) {
     check('Einstellungen: nur Versionsnummer klein unten', (await page.textContent('[data-version]')).trim().startsWith('Version ') && !(await page.$('[data-persist], [data-offline]')));
 
     // ---------- Backup-Erinnerung ----------
-    await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 20 * 86400000).toISOString() }));
+    await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 5.9 * 86400000).toISOString() }));
     await page.goto(BASE + '#/start');
     await page.reload();
     await page.waitForSelector('.hero-dumbbell');
+    const noRem6 = !(await page.$('[data-backup-reminder]'));
+    await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 7 * 86400000).toISOString() }));
+    await page.reload();
+    await page.waitForSelector('.hero-dumbbell');
     const rem = await page.$('[data-backup-reminder]');
-    check('Backup-Erinnerung nach >14 Tagen', rem && (await rem.textContent()).includes('20 Tage'));
+    check('Backup-Erinnerung, wenn in den letzten 6 Tagen kein Backup', noRem6 && rem && (await rem.textContent()).includes('7 Tage'));
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date().toISOString() }));
     await page.reload();
     await page.waitForSelector('.hero-dumbbell');

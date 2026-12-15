@@ -5,7 +5,7 @@ import { APP_VERSION } from './core.js';
 
 export const BACKUP_FORMAT = 'stark-backup';
 export const BACKUP_FORMAT_VERSION = 1;
-export const REMINDER_DAYS = 14;
+export const REMINDER_DAYS = 6; // Hinweis, wenn in den letzten 6 Tagen kein Backup gemacht wurde
 
 /** Datenarten, die einzeln gesichert werden können (Reihenfolge = Anzeige). */
 export const BACKUP_TYPES = [
@@ -190,7 +190,8 @@ export async function backupReminder() {
   const last = await getMeta('lastBackupAt');
   const ref = last || (await getMeta('firstUseAt'));
   if (!ref) return null;
-  const days = Math.floor((Date.now() - new Date(ref).getTime()) / 86400000);
-  if (days < REMINDER_DAYS) return null;
+  const age = Date.now() - new Date(ref).getTime();
+  if (age <= REMINDER_DAYS * 86400000) return null;
+  const days = Math.floor(age / 86400000);
   return { days, never: !last };
 }
