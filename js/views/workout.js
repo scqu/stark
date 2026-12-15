@@ -5,7 +5,7 @@ import { listExercises, saveExercise, get, getAll } from '../db.js';
 import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
-import { getActiveWorkout, saveWorkout, finishWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
+import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
 import { refreshRecords } from '../records.js';
 
 const WEIGHT_STEP = 0.5;
@@ -16,8 +16,11 @@ const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.don
 const anyDone = (entry) => entry.sets.some(s => s.done);
 const allDone = (entry) => entry.sets.length > 0 && entry.sets.every(s => s.done);
 
+// Abgehakte Sätze bekommen keinen Hinweis mehr (Gewicht erhöhen/reduzieren gilt erst fürs nächste Mal).
+const setHint = (set, entry) => (set.done ? '' : repRangeHint(set.reps, entry.repMin, entry.repMax));
+
 function hintHtml(set, entry) {
-  const hint = repRangeHint(set.reps, entry.repMin, entry.repMax);
+  const hint = setHint(set, entry);
   return `<div class="set-hint" data-hint ${hint ? '' : 'hidden'}>${esc(hint)}</div>`;
 }
 
@@ -377,6 +380,7 @@ export async function renderWorkout(page) {
       if (set.done) { unlockAudio(); startRest(); }
       row.classList.toggle('done', set.done);
       btn.setAttribute('aria-pressed', String(set.done));
+      updateHint(row, set, entry);
       updateSummary(li, entry);
       updateDoneState(li, entry);
       if (set.done && allDone(entry)) advanceFrom(entry);
@@ -431,7 +435,7 @@ export async function renderWorkout(page) {
   function updateHint(row, set, entry) {
     const el = row && row.querySelector('[data-hint]');
     if (!el) return;
-    const hint = repRangeHint(set.reps, entry.repMin, entry.repMax);
+    const hint = setHint(set, entry);
     if (el.textContent !== hint) el.textContent = hint;
     el.hidden = !hint;
   }
@@ -521,6 +525,22 @@ export async function renderWorkout(page) {
   // ---------- Beenden ----------
   page.querySelector('[data-action="finish"]').addEventListener('click', async () => {
     const done = countDone(workout), total = countSets(workout);
+    if (!done) {
+      // Nichts abgehakt: Training verwerfen statt einen leeren Eintrag im Verlauf zu speichern.
+      const discard = await confirmDialog({
+        title: 'Training beenden?',
+        message: `Kein Satz abgehakt. Das Training wird nicht im Verlauf gespeichert und „${workout.planName}“ bleibt unverändert.`,
+        confirmLabel: 'Training verwerfen', danger: true,
+      });
+      if (!discard) return;
+      finished = true;
+      clearTimeout(saveTimer);
+      await deleteWorkout(workout.id);
+      notifyWorkoutChanged();
+      toast('Training verworfen, nichts gespeichert');
+      navigate('#/start', { replace: true });
+      return;
+    }
     const ok = await confirmDialog({
       title: 'Training beenden?',
       message: `${done} von ${plural(total, 'Satz', 'Sätzen')} abgehakt.\n\nDie abgehakten Werte werden als neue Sollwerte in „${workout.planName}“ übernommen. Nicht abgehakte Sätze werden im Verlauf als „nicht gemacht“ gespeichert.`,

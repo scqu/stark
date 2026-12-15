@@ -5,7 +5,7 @@ import { html, icons, esc } from '../ui.js';
 import { get, saveExercise } from '../db.js';
 import { registerFlusher } from '../core.js';
 
-/** Hinweis, wenn das letzte Backup älter als 14 Tage ist (oder es nie eins gab). */
+/** Hinweis, wenn das letzte Backup älter als 6 Tage ist (REMINDER_DAYS) (oder es nie eins gab). */
 export async function reminderNotice() {
   const r = await backupReminder();
   if (!r) return null;
