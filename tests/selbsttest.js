@@ -224,6 +224,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.reload();
     await page.waitForSelector('#plan-items');
     const plan = (await idb(page, async (all) => all('plans')))[0];
+    const planSets = plan.items.reduce((n, i) => n + i.sets.length, 0);
+    check('Plan zeigt oben Anzahl Übungen und Sätze', (await page.textContent('[data-plan-summary]')) === `${plan.items.length} Übungen · ${planSets} Sätze`, await page.textContent('[data-plan-summary]'));
     check('Plan: Wiederholungsbereich gespeichert', plan.items[0].repMin === 9 && plan.items[0].repMax === 12, JSON.stringify([plan.items[0].repMin, plan.items[0].repMax]));
     const s = plan.items[0].sets;
     check('Sollwerte gespeichert (4 Sätze, 62,5 kg × 8, 0,5er-Schritte)',
@@ -672,6 +674,12 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('#workout-entries [data-last]');
     const lastTxt = await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(1).locator('[data-last]').textContent();
     check('Training zeigt „Letztes Mal“ unter dem Satz', lastTxt.includes('Letztes Mal 65 kg × 10') && !(await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(2).locator('[data-last]').count()), lastTxt);
+    const lastRow = page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(1);
+    await lastRow.locator('[data-action=toggle-done]').click();
+    const lastHiddenWhenDone = !(await lastRow.locator('[data-last]').isVisible());
+    await lastRow.locator('[data-action=toggle-done]').click();
+    check('„Letztes Mal“ bei abgehaktem Satz ausgeblendet', lastHiddenWhenDone && await lastRow.locator('[data-last]').isVisible());
+    await page.click('[data-action=skip-rest]').catch(() => {});
     const nEntries = (await page.$$('#workout-entries > .plan-item')).length;
     await page.locator('#workout-entries > .plan-item').last().locator('[data-action=remove-entry]').click();
     await page.click('.dialog button:has-text("Entfernen")');

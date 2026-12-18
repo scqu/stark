@@ -44,13 +44,24 @@ export async function renderWorkout(page) {
   }
   const exById = new Map(exercises.map(e => [e.id, e]));
 
-  // Werte vom letzten Training je Übung (für „Letztes Mal“ unter jedem Satz)
-  const lastSets = new Map();
+  // Werte vom letzten Mal (für „Letztes Mal“ unter jedem Satz). Bei einem Plan-Training
+  // stammen sie aus dem letzten Training desselben Plans; nur Übungen, die dort noch nie
+  // trainiert wurden, greifen auf das letzte Training der Übung zurück.
+  const lastSets = new Map(); // exerciseId -> Sätze (beliebiges Training)
+  const planLast = new Map(); // planItemId bzw. exerciseId -> Sätze (nur dieser Plan)
   for (const w of await listFinishedWorkouts()) { // neueste zuerst
-    for (const e of w.entries) if (!lastSets.has(e.exerciseId)) lastSets.set(e.exerciseId, e.sets);
+    const samePlan = workout.planId && w.planId === workout.planId;
+    for (const e of w.entries) {
+      if (!lastSets.has(e.exerciseId)) lastSets.set(e.exerciseId, e.sets);
+      if (!samePlan) continue;
+      if (e.planItemId && !planLast.has(e.planItemId)) planLast.set(e.planItemId, e.sets);
+      if (!planLast.has(e.exerciseId)) planLast.set(e.exerciseId, e.sets);
+    }
   }
+  const lastFor = (entry) => (entry.planItemId && planLast.get(entry.planItemId))
+    || planLast.get(entry.exerciseId) || lastSets.get(entry.exerciseId) || [];
   const lastHtml = (entry, i) => {
-    const s = (lastSets.get(entry.exerciseId) || [])[i];
+    const s = lastFor(entry)[i];
     return s && s.done ? `<div class="set-last" data-last>Letztes Mal ${esc(formatKg(s.weight))} kg × ${esc(s.reps)}</div>` : '';
   };
 
