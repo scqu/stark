@@ -1,13 +1,12 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
-import { setContext, setTitle, setSwitchTitle, navigate, registerFlusher, isDebug, rerender, flushAll } from '../core.js';
-import { get, put, del, listPlans, listExercises, savePlan, saveExercise, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden } from '../db.js';
-import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
-import { makeSortable } from '../sortable.js';
+import { setContext, setTitle, setSwitchTitle, navigate, isDebug, rerender, flushAll } from '../core.js';
+import { get, put, del, listPlans, listExercises, savePlan, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden } from '../db.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, formatKg, plural, formatRepRange, repRangeHint } from '../ui.js';
+import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { startWorkout, startFreeWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
-const WEIGHT_STEP = 0.5;
 
 function setCount(plan) { return plan.items.reduce((n, i) => n + i.sets.length, 0); }
 
@@ -85,17 +84,9 @@ export async function renderList(page) {
   // Reihenfolge ändern (nur Debug-Modus): Griffe erscheinen erst im Verschiebemodus
   const reorderBtn = html(`<button type="button" class="btn secondary block mt" data-action="toggle-plan-reorder" aria-pressed="false">${icons.grip}<span>Reihenfolge ändern</span></button>`);
   page.appendChild(reorderBtn);
-  reorderBtn.addEventListener('click', () => {
-    const on = list.classList.toggle('no-reorder') === false;
-    list.classList.toggle('reorder', on);
-    reorderBtn.setAttribute('aria-pressed', String(on));
-    reorderBtn.querySelector('span').textContent = on ? 'Fertig' : 'Reihenfolge ändern';
-  });
-  const unsortable = makeSortable(list, {
-    handleSelector: '.drag-handle',
+  const unsortable = bindReorder(list, reorderBtn, {
     itemSelector: '.list-row',
-    scrollContainer: document.getElementById('view'),
-    onEnd: (order) => { savePlanOrder(order).catch(console.error); },
+    onOrder: (order) => { savePlanOrder(order).catch(console.error); },
   });
   return unsortable;
 }
@@ -178,21 +169,11 @@ export async function renderEditor(page, [planId]) {
   updateContext();
 
   // ---------- Speichern (automatisch, verzögert) ----------
-  let saveTimer = null;
-  let dirty = false;
-  const saveNow = async () => {
-    clearTimeout(saveTimer);
-    if (!dirty) return;
-    dirty = false;
+  const autosave = createAutosave(async () => {
     const saved = await savePlan(plan);
     plan.updatedAt = saved.updatedAt;
-  };
-  const scheduleSave = (delay = 400) => {
-    dirty = true;
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveNow, delay);
-  };
-  const unregister = registerFlusher(saveNow);
+  });
+  const scheduleSave = autosave.schedule;
 
   // ---------- Grundgerüst ----------
   page.appendChild(summaryEl);
@@ -205,15 +186,11 @@ export async function renderEditor(page, [planId]) {
   page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
   const listEl = html('<ul class="plan-items no-reorder" id="plan-items"></ul>');
   page.appendChild(listEl);
-  page.appendChild(html(`
-    <div class="stack mt">
-      <button type="button" class="btn secondary block" data-action="add-item">${icons.plus}<span>Übung hinzufügen</span></button>
-      <button type="button" class="btn secondary block" data-action="toggle-reorder" aria-pressed="false">${icons.grip}<span>Reihenfolge ändern</span></button>
-    </div>`));
+  page.appendChild(html(listButtonsHtml('add-item')));
   page.appendChild(html(`
     <div class="stack mt-lg">
       <p class="muted small" style="margin:0;text-align:center">Änderungen werden automatisch gespeichert.</p>
-      ${isDebug() ? `<button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>` : ''}
+      ${debug ? `<button type="button" class="btn block danger-outline" data-action="delete-plan">${icons.trash}<span>Plan löschen</span></button>` : ''}
     </div>`));
 
   const nameInput = page.querySelector('#plan-name');
@@ -231,19 +208,7 @@ export async function renderEditor(page, [planId]) {
   function itemHtml(item) {
     const ex = exById.get(item.exerciseId);
     const name = ex ? ex.name : 'Unbekannte Übung';
-    const rows = item.sets.map((s, i) => `
-      <div class="set-row" data-set-index="${i}">
-        <span class="set-no">${i + 1}</span>
-        <div class="stepper">
-          <button type="button" class="step-btn" data-action="weight-minus" aria-label="Gewicht Satz ${i + 1} verringern">−</button>
-          <input class="num-input" data-field="weight" type="text" inputmode="decimal" autocomplete="off"
-            value="${esc(formatKg(s.weight))}" aria-label="Gewicht Satz ${i + 1} in kg">
-          <button type="button" class="step-btn" data-action="weight-plus" aria-label="Gewicht Satz ${i + 1} erhöhen">+</button>
-        </div>
-        <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-          value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
-        ${hintHtml(s, item)}
-      </div>`).join('');
+    const rows = item.sets.map((s, i) => setRowHtml(s, i, { after: hintHtml(s, item) })).join('');
     return `
       <li class="plan-item" data-sort-id="${esc(item.id)}" data-item-id="${esc(item.id)}">
         <div class="plan-item-head">
@@ -257,14 +222,7 @@ export async function renderEditor(page, [planId]) {
         </div>
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
-          <div class="sets-count">
-            <span class="label">Sätze</span>
-            <div class="stepper">
-              <button type="button" class="step-btn" data-action="sets-minus" aria-label="Satz entfernen">−</button>
-              <span class="value" data-sets-count>${item.sets.length}</span>
-              <button type="button" class="step-btn" data-action="sets-plus" aria-label="Satz hinzufügen">+</button>
-            </div>
-          </div>
+          ${setsCountHtml(item.sets.length)}
           <div class="sets-count rep-range">
             <span class="label">Wdh.-Bereich</span>
             <div class="range-inputs">
@@ -276,7 +234,7 @@ export async function renderEditor(page, [planId]) {
             </div>
           </div>
           <div class="sets-table">
-            <div class="set-head"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span></div>
+            ${setHeadHtml()}
             ${rows}
           </div>
         </div>
@@ -284,10 +242,9 @@ export async function renderEditor(page, [planId]) {
   }
 
   function renderItems() {
-    listEl.innerHTML = plan.items.map(itemHtml).join('');
-    if (!plan.items.length) {
-      listEl.innerHTML = '<li class="empty" style="padding:24px 8px">Noch keine Übungen im Plan.</li>';
-    }
+    listEl.innerHTML = plan.items.length
+      ? plan.items.map(itemHtml).join('')
+      : '<li class="empty" style="padding:24px 8px">Noch keine Übungen im Plan.</li>';
   }
   renderItems();
 
@@ -298,7 +255,7 @@ export async function renderEditor(page, [planId]) {
 
   const findItem = (el) => {
     const li = el.closest('[data-item-id]');
-    return li ? { li, item: plan.items.find(i => i.id === li.dataset.itemId) } : {};
+    return li ? { li, entry: plan.items.find(i => i.id === li.dataset.itemId) } : {};
   };
   const updateSummary = (li, item) => {
     li.querySelector('[data-summary]').textContent = itemSummary(item);
@@ -316,12 +273,21 @@ export async function renderEditor(page, [planId]) {
     if (ex && ex.name !== lastItemName) { lastItemName = ex.name; updateContext(); }
   };
 
-  listEl.addEventListener('focusin', (e) => { const { item } = findItem(e.target); noteItem(item); });
+  listEl.addEventListener('focusin', (e) => noteItem(findItem(e.target).entry));
+
+  // Gewicht, Wiederholungen und Anzahl der Sätze (gemeinsam mit dem Training)
+  bindSetEditor(listEl, {
+    find: findItem,
+    newSet: (last) => ({ weight: last.weight, reps: last.reps }),
+    onValue: (li, item) => updateSummary(li, item),
+    onSets: (li, item) => { rerenderItem(item); updatePlanSummary(); },
+    save: scheduleSave,
+  });
 
   listEl.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    const { li, item } = findItem(btn);
+    const { li, entry: item } = findItem(btn);
     if (!item) return;
     noteItem(item);
     const action = btn.dataset.action;
@@ -339,8 +305,8 @@ export async function renderEditor(page, [planId]) {
       plan.items = plan.items.filter(i => i !== item);
       renderItems();
       updateContext();
-      dirty = true;
-      await saveNow();
+      scheduleSave(0);
+      await autosave.now();
       undoToast(`${ex ? ex.name : 'Übung'} entfernt`, async () => {
         await flushAll();
         const current = await get('plans', plan.id);
@@ -350,165 +316,40 @@ export async function renderEditor(page, [planId]) {
         await savePlan({ ...current, items });
         rerender();
       });
-      return;
-    }
-    if (action === 'sets-plus') {
-      const last = item.sets[item.sets.length - 1] || { weight: 0, reps: 10 };
-      item.sets.push({ weight: last.weight, reps: last.reps });
-      rerenderItem(item);
-      updatePlanSummary();
-      scheduleSave(0);
-      return;
-    }
-    if (action === 'sets-minus') {
-      if (item.sets.length <= 1) { toast('Mindestens ein Satz'); return; }
-      item.sets.pop();
-      rerenderItem(item);
-      updatePlanSummary();
-      scheduleSave(0);
-      return;
-    }
-    if (action === 'weight-plus' || action === 'weight-minus') {
-      const row = btn.closest('[data-set-index]');
-      const set = row && item.sets[Number(row.dataset.setIndex)];
-      if (!set) return;
-      const delta = action === 'weight-plus' ? WEIGHT_STEP : -WEIGHT_STEP;
-      set.weight = Math.max(0, Math.round((set.weight + delta) * 1000) / 1000);
-      row.querySelector('[data-field="weight"]').value = formatKg(set.weight);
-      updateSummary(li, item);
-      scheduleSave();
     }
   });
 
+  // Wiederholungsbereich (nur im Plan)
   listEl.addEventListener('input', (e) => {
     const rangeInput = e.target.closest('[data-range]');
-    if (rangeInput) {
-      const { li, item } = findItem(rangeInput);
-      if (!item) return;
-      const digits = rangeInput.value.replace(/\D/g, '').slice(0, 3);
-      if (digits !== rangeInput.value) rangeInput.value = digits;
-      item[rangeInput.dataset.range] = toRangeValue(digits);
-      updateSummary(li, item);
-      scheduleSave();
-      return;
-    }
-    const input = e.target.closest('[data-field]');
-    if (!input) return;
-    const { li, item } = findItem(input);
-    const row = input.closest('[data-set-index]');
-    const set = item && row ? item.sets[Number(row.dataset.setIndex)] : null;
-    if (!set) return;
-    if (input.dataset.field === 'weight') {
-      const v = parseKg(input.value);
-      input.setAttribute('aria-invalid', v === null ? 'true' : 'false');
-      if (v === null) return;
-      set.weight = v;
-    } else {
-      const digits = input.value.replace(/\D/g, '').slice(0, 4);
-      if (digits !== input.value) input.value = digits;
-      set.reps = digits === '' ? 0 : Number(digits);
-    }
+    if (!rangeInput) return;
+    const { li, entry: item } = findItem(rangeInput);
+    if (!item) return;
+    const digits = rangeInput.value.replace(/\D/g, '').slice(0, 3);
+    if (digits !== rangeInput.value) rangeInput.value = digits;
+    item[rangeInput.dataset.range] = toRangeValue(digits);
     updateSummary(li, item);
     scheduleSave();
   });
 
-  // Beim Verlassen eines Feldes sauber formatieren
-  listEl.addEventListener('focusout', (e) => {
-    const input = e.target.closest('[data-field]');
-    if (!input) return;
-    const { item } = findItem(input);
-    const row = input.closest('[data-set-index]');
-    if (!item || !row) return;
-    const set = item.sets[Number(row.dataset.setIndex)];
-    if (!set) return;
-    input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set.reps);
-    input.removeAttribute('aria-invalid');
-  });
-
-  // Komplettes Feld beim Antippen markieren, damit man direkt tippen kann
-  listEl.addEventListener('focus', (e) => {
-    if (e.target.matches('[data-field], [data-range]')) setTimeout(() => e.target.select(), 0);
-  }, true);
-
-  const unsortable = makeSortable(listEl, {
-    handleSelector: '.drag-handle',
-    itemSelector: '.plan-item',
-    scrollContainer: document.getElementById('view'),
-    onEnd: (order) => {
-      const byId = new Map(plan.items.map(i => [i.id, i]));
-      plan.items = order.map(id => byId.get(id)).filter(Boolean);
-      scheduleSave(0);
-    },
-  });
-
   // ---------- Verschiebemodus ----------
-  // Griffe nur im Verschiebemodus; dann sind die Sätze eingeklappt.
-  const reorderBtn = page.querySelector('[data-action="toggle-reorder"]');
-  reorderBtn.addEventListener('click', () => {
-    const on = listEl.classList.toggle('no-reorder') === false;
-    listEl.classList.toggle('reorder', on);
-    reorderBtn.setAttribute('aria-pressed', String(on));
-    reorderBtn.querySelector('span').textContent = on ? 'Fertig' : 'Reihenfolge ändern';
+  const unsortable = bindReorder(listEl, page.querySelector('[data-action="toggle-reorder"]'), {
+    itemSelector: '.plan-item',
+    onOrder: (order) => { plan.items = reorderById(plan.items, order); scheduleSave(0); },
   });
 
   // ---------- Übung hinzufügen ----------
-  page.querySelector('[data-action="add-item"]').addEventListener('click', () => openAddSheet());
-
-  function openAddSheet() {
-    const content = html(`
-      <div>
-        ${isDebug() ? `<div class="stack" style="margin-bottom:12px">
-          <button type="button" class="btn secondary block" data-action="create-exercise">${icons.plus}<span>Neue Übung anlegen</span></button>
-        </div>` : ''}
-        ${exercises.length > 8 ? '<input class="input search" type="search" placeholder="Übung suchen" aria-label="Übung suchen" autocomplete="off">' : ''}
-        ${exercises.length
-          ? `<ul class="list">${exercises.map(ex => `
-              <li data-name="${esc(ex.name.toLocaleLowerCase('de'))}">
-                <button type="button" class="list-item" data-pick="${esc(ex.id)}">
-                  <div class="grow"><div class="title">${esc(ex.name)}</div></div>
-                  ${icons.plus.replace('<svg ', '<svg class="chevron" ')}
-                </button>
-              </li>`).join('')}</ul>`
-          : '<div class="empty">Noch keine Übungen vorhanden.</div>'}
-      </div>`);
-    const sheet = openSheet({ title: 'Übung hinzufügen', content });
-
-    const search = content.querySelector('.search');
-    search?.addEventListener('input', () => {
-      const q = search.value.trim().toLocaleLowerCase('de');
-      content.querySelectorAll('li[data-name]').forEach(li => { li.hidden = q && !li.dataset.name.includes(q); });
-    });
-
-    const addExercise = (exerciseId) => {
-      plan.items.push(newPlanItem(exerciseId));
-      sheet.close();
+  page.querySelector('[data-action="add-item"]').addEventListener('click', () => {
+    openExercisePicker(exercises, (ex, created) => {
+      exById.set(ex.id, ex);
+      plan.items.push(newPlanItem(ex.id));
       renderItems();
       updateContext();
       scheduleSave(0);
-      const last = listEl.lastElementChild;
-      last?.scrollIntoView({ block: 'center' });
-      toast(`${exById.get(exerciseId).name} hinzugefügt`);
-    };
-
-    content.addEventListener('click', async (e) => {
-      const pick = e.target.closest('[data-pick]');
-      if (pick) { addExercise(pick.dataset.pick); return; }
-      if (e.target.closest('[data-action="create-exercise"]')) {
-        sheet.close();
-        const name = await promptDialog({ title: 'Neue Übung', label: 'Name', placeholder: 'z. B. Rudern am Kabel', confirmLabel: 'Anlegen' });
-        if (!name) return;
-        const ex = await saveExercise({ name, notes: '' });
-        exercises.push(ex);
-        exercises.sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
-        exById.set(ex.id, ex);
-        plan.items.push(newPlanItem(ex.id));
-        renderItems();
-        updateContext();
-        scheduleSave(0);
-        toast(`${ex.name} angelegt und hinzugefügt`);
-      }
+      listEl.lastElementChild?.scrollIntoView({ block: 'center' });
+      toast(created ? `${ex.name} angelegt und hinzugefügt` : `${ex.name} hinzugefügt`);
     });
-  }
+  });
 
   // ---------- Plan löschen ----------
   page.querySelector('[data-action="delete-plan"]')?.addEventListener('click', async () => {
@@ -518,8 +359,8 @@ export async function renderEditor(page, [planId]) {
       confirmLabel: 'Plan löschen', danger: true,
     });
     if (!ok) return;
-    await saveNow(); // letzter Stand für „Rückgängig“
-    unregister();
+    await autosave.now(); // letzter Stand für „Rückgängig“
+    autosave.dispose();
     const snapshot = await get('plans', plan.id);
     await del('plans', plan.id);
     navigate('#/plaene', { replace: true });
@@ -534,7 +375,7 @@ export async function renderEditor(page, [planId]) {
   return async () => {
     unsortable();
     await unbindNotes();
-    await saveNow();
-    unregister();
+    await autosave.now();
+    autosave.dispose();
   };
 }

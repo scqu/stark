@@ -122,8 +122,9 @@ export async function checkForUpdate() {
 }
 
 // ---------- Debug-Modus ----------
-// Schaltet selten gebrauchte Funktionen frei (neue Pläne/Übungen anlegen, Trainings löschen,
-// Pläne sortieren und ausblenden). Vorschläge kann man immer erfassen.
+// Schaltet selten gebrauchte Funktionen frei (neue Pläne anlegen, Übungen und Trainings löschen,
+// abgehakte Sätze entfernen, Pläne sortieren und ausblenden). Übungen anlegen und Vorschläge
+// erfassen geht immer.
 // Gilt nur bis zum Schließen der App (sessionStorage): Standard ist immer „aus“.
 const DEBUG_KEY = 'stark.debug';
 try { localStorage.removeItem(DEBUG_KEY); } catch { /* alter Speicherort bis 1.1.7 */ }

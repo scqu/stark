@@ -164,10 +164,55 @@ export function validateBackup(raw) {
     };
   });
 
-  // Trainingsprotokoll (für später): unverändert übernehmen, falls vorhanden.
-  const workouts = Array.isArray(d.workouts) ? d.workouts.filter(w => isObj(w) && isStr(w.id)) : [];
+  // Trainings: nur beendete und gültige übernehmen. Ein Training, das beim Backup gerade lief,
+  // würde sonst als „läuft noch“ zurückkommen (womöglich neben dem aktuell laufenden).
+  let skippedActive = 0, skippedInvalid = 0;
+  const workouts = [];
+  for (const w of Array.isArray(d.workouts) ? d.workouts : []) {
+    if (isObj(w) && w.status === 'active') { skippedActive++; continue; }
+    const clean = cleanWorkout(w);
+    if (clean) workouts.push(clean); else skippedInvalid++;
+  }
+  if (skippedActive) warnings.push(`${skippedActive === 1 ? 'Ein Training lief' : `${skippedActive} Trainings liefen`} beim Backup noch und ${skippedActive === 1 ? 'wird' : 'werden'} ausgelassen.`);
+  if (skippedInvalid) warnings.push(`${skippedInvalid === 1 ? 'Ein Training ist' : `${skippedInvalid} Trainings sind`} ungültig und ${skippedInvalid === 1 ? 'wird' : 'werden'} übersprungen.`);
 
   return { data: { exercises, plans, suggestions, workouts }, include, warnings };
+}
+
+const isTime = (v) => isStr(v) && !Number.isNaN(Date.parse(v));
+
+/** Prüft ein beendetes Training aus einem Backup. Gibt es bereinigt zurück oder null. */
+function cleanWorkout(w) {
+  if (!isObj(w) || !isStr(w.id) || !w.id || w.status !== 'finished') return null;
+  if (!isTime(w.startedAt) || !Array.isArray(w.entries)) return null;
+  const entries = [];
+  for (const e of w.entries) {
+    if (!isObj(e) || !isStr(e.exerciseId) || !Array.isArray(e.sets)) return null;
+    const sets = [];
+    for (const st of e.sets) {
+      if (!isObj(st) || !isNum(st.weight) || !isNum(st.reps) || st.weight < 0 || st.reps < 0) return null;
+      sets.push({
+        weight: st.weight, reps: Math.round(st.reps), done: st.done === true,
+        targetWeight: isNum(st.targetWeight) ? st.targetWeight : null,
+        targetReps: isNum(st.targetReps) ? st.targetReps : null,
+      });
+    }
+    entries.push({
+      ...e,
+      id: isStr(e.id) && e.id ? e.id : `we_${Math.random().toString(36).slice(2, 14)}`,
+      planItemId: isStr(e.planItemId) ? e.planItemId : null,
+      exerciseName: isStr(e.exerciseName) ? e.exerciseName : 'Übung',
+      sets,
+    });
+  }
+  return {
+    ...w,
+    planId: isStr(w.planId) ? w.planId : null,
+    planName: isStr(w.planName) ? w.planName : 'Training',
+    finishedAt: isTime(w.finishedAt) ? w.finishedAt : w.startedAt,
+    restEndsAt: null,
+    entries,
+  };
 }
 
 export async function readBackupFile(file) {

@@ -139,8 +139,8 @@ async function touchDrag(page, client, fromSel, toY) {
     const noNewPlan = !(await page.$('[data-action=new-plan]'));
     await page.goto(BASE + '#/uebungen');
     await page.waitForSelector('.page');
-    const noNewEx = !(await page.$('[data-action=new-exercise]'));
-    check('Ohne Debug-Modus: keine neuen Pläne/Übungen', noNewPlan && noNewEx);
+    const noNewEx = !(await page.waitForSelector('[data-action=new-exercise]', { timeout: 3000 }).catch(() => null));
+    check('Ohne Debug-Modus: kein neuer Plan, neue Übung aber möglich', noNewPlan && !noNewEx);
     await page.goto(BASE + '#/einstellungen');
     await page.click('[data-debug-toggle]');
     check('Debug-Modus in den Einstellungen einschaltbar', await page.evaluate(() => sessionStorage.getItem('stark.debug') === '1'));
@@ -801,6 +801,110 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/einstellungen');
     await page.waitForSelector('[data-version]');
     check('Einstellungen: nur Versionsnummer klein unten', (await page.textContent('[data-version]')).trim().startsWith('Version ') && !(await page.$('[data-persist], [data-offline]')));
+
+    // ---------- 1.6.0: Migration, Import von Trainings, abgehakte Sätze, Übung anlegen, Icons ----------
+    {
+      const ctx3 = await browser.newContext({ ...device });
+      ctx3.on('request', r => { if (r.method() !== 'GET' || !r.url().startsWith(BASE)) outgoing.push(`${r.method()} ${r.url()}`); });
+      const p6 = await ctx3.newPage();
+      p6.on('pageerror', e => errors.push('[ctx3] ' + e.message));
+      // Alte Datenbank (Schema-Version 1) mit laufendem und beendetem Training anlegen, bevor die App startet
+      await p6.goto(BASE + '__leer');
+      const t0 = new Date(Date.now() - 20 * 60000).toISOString();
+      await p6.evaluate(async (t0) => {
+        const db = await new Promise((res, rej) => {
+          const r = indexedDB.open('stark', 1);
+          r.onupgradeneeded = () => {
+            const d = r.result;
+            d.createObjectStore('exercises', { keyPath: 'id' }).createIndex('name', 'name');
+            d.createObjectStore('plans', { keyPath: 'id' });
+            d.createObjectStore('suggestions', { keyPath: 'id' }).createIndex('status', 'status');
+            const wo = d.createObjectStore('workouts', { keyPath: 'id' });
+            wo.createIndex('date', 'date'); wo.createIndex('planId', 'planId');
+            d.createObjectStore('meta', { keyPath: 'key' });
+          };
+          r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+        });
+        const tx = db.transaction(['exercises', 'plans', 'workouts', 'meta'], 'readwrite');
+        tx.objectStore('exercises').put({ id: 'ex_t1', name: 'Testdrücken', notes: '', createdAt: t0, updatedAt: t0 });
+        tx.objectStore('plans').put({ id: 'pl_t1', name: 'Testplan', items: [{ id: 'pi_t1', exerciseId: 'ex_t1', sets: [{ weight: 20, reps: 10 }, { weight: 20, reps: 10 }], repMin: null, repMax: null }], createdAt: t0, updatedAt: t0 });
+        const set = (done) => ({ weight: 20, reps: 10, done, targetWeight: 20, targetReps: 10 });
+        tx.objectStore('workouts').put({ id: 'wo_alt', status: 'finished', planId: 'pl_t1', planName: 'Testplan', date: '2026-01-05', startedAt: '2026-01-05T10:00:00.000Z', finishedAt: '2026-01-05T11:00:00.000Z', updatedAt: t0,
+          entries: [{ id: 'we_a', planItemId: 'pi_t1', exerciseId: 'ex_t1', exerciseName: 'Testdrücken', sets: [set(true), set(true)] }] });
+        tx.objectStore('workouts').put({ id: 'wo_lauf', status: 'active', planId: 'pl_t1', planName: 'Testplan', date: '2026-01-06', startedAt: t0, finishedAt: null, updatedAt: t0,
+          entries: [{ id: 'we_b', planItemId: 'pi_t1', exerciseId: 'ex_t1', exerciseName: 'Testdrücken', sets: [set(false), set(true)] }] });
+        tx.objectStore('meta').put({ key: 'firstUseAt', value: t0 });
+        tx.objectStore('meta').put({ key: 'lastBackupAt', value: new Date().toISOString() });
+        await new Promise(r => { tx.oncomplete = r; });
+        db.close();
+      }, t0);
+      await p6.goto(BASE + '#/start');
+      await p6.waitForSelector('#workout-banner:not([hidden])');
+      const mig = await p6.evaluate(async () => {
+        const db = await new Promise(r => { const q = indexedDB.open('stark'); q.onsuccess = () => r(q.result); });
+        const store = db.transaction('workouts').objectStore('workouts');
+        const out = { version: db.version, indexes: [...store.indexNames] };
+        out.count = await new Promise(r => { const q = store.count(); q.onsuccess = () => r(q.result); });
+        db.close();
+        return out;
+      });
+      check('Migration auf Schema-Version 2: Index „status“, keine Daten verloren', mig.version === 2 && mig.indexes.includes('status') && mig.count === 2, JSON.stringify(mig));
+      check('Laufendes Training wird über den Index gefunden (Banner)', (await p6.textContent('#workout-banner')).includes('Testplan'));
+
+      // Neue Übung ohne Debug-Modus
+      await p6.goto(BASE + '#/training');
+      await p6.waitForSelector('#workout-entries');
+      await p6.click('[data-action=add-entry]');
+      check('Ohne Debug-Modus: „Neue Übung anlegen“ beim Hinzufügen', await p6.isVisible('.sheet [data-action=create-exercise]'));
+      await p6.click('.sheet [data-close]');
+
+      // Abgehakter letzter Satz: ohne Debug-Modus nicht entfernbar, mit Debug-Modus schon
+      const lauf = p6.locator('#workout-entries > .plan-item').first();
+      await lauf.locator('[data-action=sets-minus]').click();
+      await p6.waitForSelector('.toast');
+      const toastTxt = await p6.textContent('.toast');
+      await p6.waitForTimeout(300);
+      const setsNoDebug = await idb(p6, async (all) => (await all('workouts')).find(w => w.id === 'wo_lauf').entries[0].sets.length);
+      check('Abgehakter Satz: ohne Debug-Modus nicht entfernbar', setsNoDebug === 2 && (await lauf.locator('.set-row').count()) === 2 && toastTxt.includes('Debug-Modus'), toastTxt);
+      await p6.evaluate(() => sessionStorage.setItem('stark.debug', '1'));
+      await p6.reload();
+      await p6.waitForSelector('#workout-entries');
+      await p6.locator('#workout-entries > .plan-item').first().locator('[data-action=sets-minus]').click();
+      await p6.waitForTimeout(500);
+      const setsDebug = await idb(p6, async (all) => (await all('workouts')).find(w => w.id === 'wo_lauf').entries[0].sets.length);
+      check('Abgehakter Satz: im Debug-Modus entfernbar', setsDebug === 1);
+
+      // Import: laufendes und ungültiges Training aus dem Backup auslassen, eigenes laufendes behalten
+      const bset = { weight: 30, reps: 8, done: true, targetWeight: 30, targetReps: 8 };
+      const backup = { format: 'stark-backup', formatVersion: 1, appVersion: '1.5.1', exportedAt: new Date().toISOString(), data: {
+        exercises: [{ id: 'ex_t1', name: 'Testdrücken', notes: '' }],
+        plans: [], suggestions: [],
+        workouts: [
+          { id: 'wo_ok', status: 'finished', planId: null, planName: 'Freies Training', startedAt: '2026-02-01T10:00:00.000Z', finishedAt: '2026-02-01T11:00:00.000Z', entries: [{ id: 'we_c', exerciseId: 'ex_t1', exerciseName: 'Testdrücken', sets: [bset] }] },
+          { id: 'wo_backup_lauf', status: 'active', planId: null, planName: 'Alt', startedAt: '2026-02-02T10:00:00.000Z', finishedAt: null, entries: [] },
+          { id: 'wo_kaputt', status: 'finished', planName: 'Kaputt', entries: 'x' },
+        ] } };
+      await p6.goto(BASE + '#/einstellungen');
+      await p6.waitForSelector('[data-action=import]');
+      await p6.setInputFiles('[data-import-input]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+      await p6.waitForSelector('.dialog');
+      const qImp = await p6.textContent('.dialog');
+      await p6.click('.dialog button:has-text("Bestehende Daten ersetzen")');
+      await p6.waitForTimeout(500);
+      const afterImp = await idb(p6, async (all) => (await all('workouts')).map(w => `${w.id}:${w.status}`).sort());
+      check('Import: Hinweis auf laufendes und ungültiges Training', qImp.includes('lief beim Backup') && qImp.includes('ungültig'), qImp);
+      check('Import „Ersetzen“: nur gültige beendete Trainings, eigenes laufendes bleibt', JSON.stringify(afterImp) === JSON.stringify(['wo_lauf:active', 'wo_ok:finished']), JSON.stringify(afterImp));
+      await ctx3.close();
+
+      // Icons: klein und nur die nötigen im Offline-Cache
+      const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+      const assets = [...swSrc.match(/const ASSETS = \[([\s\S]*?)\];/)[1].matchAll(/'\.\/([^']*)'/g)].map(m => m[1] || 'index.html');
+      const missing = assets.filter(a => !fs.existsSync(path.join(ROOT, a)));
+      const totalKb = Math.round(assets.reduce((n, a) => n + (fs.existsSync(path.join(ROOT, a)) ? fs.statSync(path.join(ROOT, a)).size : 0), 0) / 1024);
+      const pngKb = Math.round(fs.readdirSync(path.join(ROOT, 'icons')).filter(f => f.endsWith('.png')).reduce((n, f) => n + fs.statSync(path.join(ROOT, 'icons', f)).size, 0) / 1024);
+      check('Update-Größe: 512er-Icons nicht im Offline-Cache, alle Dateien vorhanden, Icons klein',
+        !assets.some(a => a.includes('512')) && !missing.length && pngKb < 120 && totalKb < 400, `Cache ${totalKb} KB, Icons ${pngKb} KB${missing.length ? ', fehlt: ' + missing.join(', ') : ''}`);
+    }
 
     // ---------- Backup-Erinnerung ----------
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 5.9 * 86400000).toISOString() }));

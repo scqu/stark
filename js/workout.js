@@ -14,7 +14,7 @@
 //
 // Es gibt immer höchstens ein aktives Training. Es wird bei jeder Änderung gespeichert.
 
-import { openDB, getAll, get, put, del, uid, now, getMeta, setMeta } from './db.js';
+import { openDB, get, put, del, uid, now, getMeta, setMeta } from './db.js';
 
 function promisify(req) {
   return new Promise((resolve, reject) => {
@@ -27,15 +27,19 @@ export function notifyWorkoutChanged() {
   window.dispatchEvent(new CustomEvent('stark:workout-changed'));
 }
 
+/** Trainings mit einem Status, über den Index (lädt nur diese Trainings). */
+async function byStatus(status, first = false) {
+  const db = await openDB();
+  const index = db.transaction('workouts').objectStore('workouts').index('status');
+  return promisify(first ? index.get(status) : index.getAll(status));
+}
+
 export async function getActiveWorkout() {
-  const all = await getAll('workouts');
-  return all.find(w => w.status === 'active') || null;
+  return (await byStatus('active', true)) || null;
 }
 
 export async function listFinishedWorkouts() {
-  const all = await getAll('workouts');
-  return all
-    .filter(w => w.status === 'finished')
+  return (await byStatus('finished'))
     .sort((a, b) => (b.finishedAt || b.startedAt).localeCompare(a.finishedAt || a.startedAt));
 }
 

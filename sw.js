@@ -5,7 +5,7 @@
 
 // Muss identisch mit self.APP_VERSION in version.js sein.
 // (Steht zusätzlich hier, weil Browser nur Änderungen an sw.js selbst zuverlässig erkennen.)
-const SW_VERSION = '1.5.1';
+const SW_VERSION = '1.6.0';
 
 importScripts('./version.js');
 const VERSION = self.APP_VERSION || SW_VERSION;
@@ -16,7 +16,9 @@ if (self.APP_VERSION !== SW_VERSION) {
 const CACHE_PREFIX = 'stark-';
 const CACHE_NAME = CACHE_PREFIX + VERSION;
 
-// Alle Dateien der App (relativ zum Ordner von sw.js, funktioniert also auch unter /stark/)
+// Alle Dateien der App (relativ zum Ordner von sw.js, funktioniert also auch unter /stark/).
+// Die großen 512er-Icons fehlen bewusst: Sie braucht das System nur einmal beim Hinzufügen
+// zum Home-Bildschirm (das iPhone nutzt apple-touch-icon.png), nicht bei jedem Update.
 const ASSETS = [
   './',
   './index.html',
@@ -41,18 +43,19 @@ const ASSETS = [
   './js/views/history.js',
   './js/views/settings.js',
   './js/views/workout.js',
+  './js/views/set-editor.js',
   './icons/icon.svg',
   './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    // cache: 'reload' umgeht den HTTP-Cache (GitHub Pages cacht bis zu 10 Minuten)
-    await cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' })));
+    // cache: 'no-cache' fragt bei jeder Datei nach, ob sie sich geändert hat (der HTTP-Cache
+    // von GitHub Pages hält bis zu 10 Minuten). Unveränderte Dateien kommen dann als kurze
+    // „nicht geändert“-Antwort aus dem Browser-Cache statt komplett neu aus dem Netz.
+    await cache.addAll(ASSETS.map(url => new Request(url, { cache: 'no-cache' })));
     // Erste Installation sofort aktivieren; Updates warten auf die manuelle Übernahme.
     if (!self.registration.active) await self.skipWaiting();
   })());

@@ -78,7 +78,9 @@ export async function renderHistoryDetail(page, [id]) {
   const total = w.entries.reduce((n, e) => n + e.sets.length, 0);
   const volume = workoutVolume(w);
   // Rekorde, die in diesem Training aufgestellt wurden (und noch gelten)
-  const recordEx = new Set((await getAll('exercises')).filter(ex => ex.record && ex.record.workoutId === w.id).map(ex => ex.id));
+  // (alle Übungen einmal laden statt jede einzeln)
+  const records = new Map((await getAll('exercises'))
+    .filter(ex => ex.record && ex.record.workoutId === w.id).map(ex => [ex.id, ex.record]));
 
   page.appendChild(html(`
     <div class="card workout-head">
@@ -101,10 +103,10 @@ export async function renderHistoryDetail(page, [id]) {
   const shownRecord = new Set();
   for (const e of w.entries) {
     // Rekord-Satz markieren (nur einmal pro Übung)
-    const best = recordEx.has(e.exerciseId) && !shownRecord.has(e.exerciseId) ? bestSet(e) : null;
+    const rec = records.get(e.exerciseId);
+    const best = rec && !shownRecord.has(e.exerciseId) ? bestSet(e) : null;
     let recordIdx = -1;
     if (best) {
-      const rec = (await get('exercises', e.exerciseId)).record;
       if (rec.weight === best.weight && rec.reps === best.reps) {
         recordIdx = e.sets.findIndex(s => s.done && s.weight === best.weight && s.reps === best.reps);
         shownRecord.add(e.exerciseId);

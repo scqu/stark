@@ -1,6 +1,6 @@
 // Datenhaltung in IndexedDB.
 //
-// Datenmodell (Schema-Version 1)
+// Datenmodell (Schema-Version 2)
 // ------------------------------
 // exercises   { id, name, notes, record?, createdAt, updatedAt }
 //   record    { weight, reps, score, date, workoutId } – bester Satz aus dem Verlauf (abgeleitet, js/records.js)
@@ -12,17 +12,14 @@
 // suggestions { id, createdAt, context: { screen, route, details }, text, status: 'open'|'done', doneAt }
 // meta        { key, value }  z. B. lastBackupAt, firstUseAt
 //
-// Vorbereitet für später (Store existiert bereits, wird noch nicht benutzt):
-// workouts    { id, date, planId, startedAt, finishedAt, notes,
-//               entries: [ { planItemId, exerciseId, sets: [ { weight, reps, done } ] } ] }
-//   -> Das Trainingsprotokoll speichert die tatsächlichen Werte pro Satz und Datum.
-//      Über planItemId/exerciseId lassen sich Ist- und Sollwerte vergleichen,
-//      ohne dass Übungen oder Pläne umgebaut werden müssen.
+// workouts    Trainings (laufend und beendet), Aufbau siehe js/workout.js.
+//   Indizes: date, planId, status ('active' | 'finished', seit Schema-Version 2:
+//   damit das laufende Training gefunden wird, ohne alle Trainings zu laden).
 //
 // Alle Zeitstempel sind ISO-Strings (UTC). Alle IDs sind Strings.
 
 const DB_NAME = 'stark';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const STORES = ['exercises', 'plans', 'suggestions', 'workouts', 'meta'];
 export const DATA_STORES = ['exercises', 'plans', 'suggestions', 'workouts'];
@@ -62,6 +59,10 @@ export function openDB() {
         wo.createIndex('date', 'date');
         wo.createIndex('planId', 'planId');
         db.createObjectStore('meta', { keyPath: 'key' });
+      }
+      if (oldVersion < 2) {
+        // Index auf den Status: Daten bleiben unverändert, nur der Index kommt dazu.
+        req.transaction.objectStore('workouts').createIndex('status', 'status');
       }
     };
     req.onsuccess = () => {
@@ -283,11 +284,15 @@ export async function exportAll() {
 export async function importAll(data, mode, include = DATA_STORES) {
   const db = await openDB();
   const tx = db.transaction(DATA_STORES, 'readwrite');
+  // Ein gerade laufendes Training bleibt auch beim Ersetzen erhalten.
+  const active = include.includes('workouts')
+    ? await promisify(tx.objectStore('workouts').index('status').get('active')) : null;
   for (const name of DATA_STORES) {
     if (!include.includes(name)) continue; // nicht im (Teil-)Backup: unverändert lassen
     const store = tx.objectStore(name);
     if (mode === 'replace') store.clear();
     for (const rec of data[name] || []) store.put(rec);
   }
+  if (active && mode === 'replace') tx.objectStore('workouts').put(active);
   await txDone(tx);
 }
