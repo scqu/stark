@@ -467,6 +467,8 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .entry-notes { margin: 0 12px 10px; }
 .notes-input { display: block; width: 100%; min-height: 72px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font: inherit; font-size: 16px; resize: none; overflow: hidden; }
 .body-range { padding: 4px 0 2px; }
+.sets-count-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.sets-range { font-size: 13px; font-weight: 650; color: var(--accent); }
 .range-line { display: block; font-size: 13px; font-weight: 650; color: var(--accent); }
 .set-hint { grid-column: 1 / -1; margin: -2px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); text-align: right; }
 .rep-range .range-inputs { display: flex; align-items: center; gap: 6px; }

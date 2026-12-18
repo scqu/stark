@@ -480,7 +480,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForTimeout(900);
     const exAfterWo = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
     check('Training: eingeblendete Notiz bearbeitbar (in der Übung gespeichert)', exAfterWo.notes.endsWith('Füße fest'), exAfterWo.notes);
-    check('Wiederholungsbereich auch in der Übung', (await firstEntry.locator('.plan-item-body .body-range').textContent()).includes('9–12'));
+    check('Wiederholungsbereich auch in der Übung', (await firstEntry.locator('.plan-item-body .sets-range').textContent()).trim() === '9–12');
     await e1.nth(1).locator('[data-field=weight]').fill('65');
     await e1.nth(1).locator('[data-action=toggle-done]').click();
     await e1.nth(2).locator('[data-action=reps-plus]').click();
