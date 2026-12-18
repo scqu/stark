@@ -47,6 +47,14 @@ export function formatRepRange(min, max) {
   return '';
 }
 
+/** Wdh.-Bereich nur als Zahlen, z. B. „8–12“, „8+“ oder „≤12“. */
+export function formatRepNumbers(min, max) {
+  if (min && max) return min === max ? `${min}` : `${Math.min(min, max)}–${Math.max(min, max)}`;
+  if (min) return `${min}+`;
+  if (max) return `≤${max}`;
+  return '';
+}
+
 /** Hinweis zum Gewicht, wenn die Wiederholungen außerhalb des Bereichs liegen. */
 export function repRangeHint(reps, min, max) {
   const lo = min && max ? Math.min(min, max) : min;

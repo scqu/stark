@@ -78,16 +78,20 @@ export function setHeadHtml(workout = false) {
     : '<div class="set-head"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span></div>';
 }
 
-/** Zeile „Sätze − n +“. */
-export function setsCountHtml(n) {
-  return `
-          <div class="sets-count">
-            <span class="label">Sätze</span>
+/** Zeile „Sätze − n +“, optional mit Wdh.-Bereich (nur Zahlen) rechtsbündig darunter. */
+export function setsCountHtml(n, range = '') {
+  const stepper = `
             <div class="stepper">
               <button type="button" class="step-btn" data-action="sets-minus" aria-label="Letzten Satz entfernen">−</button>
               <span class="value" data-sets-count>${n}</span>
               <button type="button" class="step-btn" data-action="sets-plus" aria-label="Satz hinzufügen">+</button>
-            </div>
+            </div>`;
+  return `
+          <div class="sets-count">
+            <span class="label">Sätze</span>
+            ${range ? `<div class="sets-count-right">${stepper}
+              <span class="sets-range" aria-label="Wiederholungsbereich ${esc(range)}">${esc(range)}</span>
+            </div>` : stepper}
           </div>`;
 }
 

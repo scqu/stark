@@ -2,7 +2,7 @@
 
 import { setContext, setTitle, navigate, onSecond, isDebug, rerender, flushAll } from '../core.js';
 import { listExercises, get } from '../db.js';
-import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, formatKg, plural, repRangeHint, formatRepRange } from '../ui.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, formatKg, plural, repRangeHint, formatRepRange, formatRepNumbers } from '../ui.js';
 import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
@@ -255,8 +255,8 @@ export async function renderWorkout(page) {
         </div>
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
-          ${range ? `<div class="range-line body-range">Wdh.-Bereich ${esc(range)}</div>` : (free ? '' : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>')}
-          ${setsCountHtml(entry.sets.length)}
+          ${range || free ? '' : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>'}
+          ${setsCountHtml(entry.sets.length, formatRepNumbers(entry.repMin, entry.repMax))}
           <div class="sets-table">
             ${setHeadHtml(true)}
             ${rows}
