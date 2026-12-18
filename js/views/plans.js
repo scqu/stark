@@ -164,7 +164,13 @@ export async function renderEditor(page, [planId]) {
   let lastItemName = '';
 
   setTitle('Plan bearbeiten');
+  // Übersicht oben: Anzahl Übungen und Sätze im Plan
+  const summaryEl = html('<p class="plan-summary" data-plan-summary aria-live="polite"></p>');
+  const updatePlanSummary = () => {
+    summaryEl.textContent = `${plural(plan.items.length, 'Übung', 'Übungen')} · ${plural(setCount(plan), 'Satz', 'Sätze')}`;
+  };
   const updateContext = () => {
+    updatePlanSummary();
     let details = `Plan „${plan.name}“ (${plural(plan.items.length, 'Übung', 'Übungen')})`;
     if (lastItemName) details += `, zuletzt bearbeitet: Übung „${lastItemName}“`;
     setContext('Trainingsplan bearbeiten', details);
@@ -189,6 +195,7 @@ export async function renderEditor(page, [planId]) {
   const unregister = registerFlusher(saveNow);
 
   // ---------- Grundgerüst ----------
+  page.appendChild(summaryEl);
   page.appendChild(html(`
     <div class="field">
       <label for="plan-name">Name des Plans</label>
@@ -349,6 +356,7 @@ export async function renderEditor(page, [planId]) {
       const last = item.sets[item.sets.length - 1] || { weight: 0, reps: 10 };
       item.sets.push({ weight: last.weight, reps: last.reps });
       rerenderItem(item);
+      updatePlanSummary();
       scheduleSave(0);
       return;
     }
@@ -356,6 +364,7 @@ export async function renderEditor(page, [planId]) {
       if (item.sets.length <= 1) { toast('Mindestens ein Satz'); return; }
       item.sets.pop();
       rerenderItem(item);
+      updatePlanSummary();
       scheduleSave(0);
       return;
     }
