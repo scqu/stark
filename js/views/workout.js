@@ -1,14 +1,13 @@
 // Aktives Training: Sätze abhaken, Werte anpassen, Übungen/Sätze ändern, Stoppuhr, Beenden.
 
-import { setContext, setTitle, navigate, registerFlusher, onSecond, isDebug, rerender, flushAll } from '../core.js';
-import { listExercises, saveExercise, get, getAll } from '../db.js';
-import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, repRangeHint, formatRepRange } from '../ui.js';
-import { makeSortable } from '../sortable.js';
+import { setContext, setTitle, navigate, onSecond, isDebug, rerender, flushAll } from '../core.js';
+import { listExercises, get } from '../db.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, formatKg, plural, repRangeHint, formatRepRange } from '../ui.js';
+import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
 import { refreshRecords } from '../records.js';
 
-const WEIGHT_STEP = 0.5;
 
 const countSets = (w) => w.entries.reduce((n, e) => n + e.sets.length, 0);
 const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
@@ -85,23 +84,13 @@ export async function renderWorkout(page) {
   updateContext();
 
   // ---------- Speichern: sofort (leicht verzögert) bei jeder Änderung ----------
-  let saveTimer = null;
-  let dirty = false;
   let finished = false;
-  const saveNow = async () => {
-    clearTimeout(saveTimer);
-    if (!dirty || finished) return;
-    dirty = false;
-    await saveWorkout(workout);
-  };
-  const scheduleSave = (delay = 250) => {
-    dirty = true;
+  const autosave = createAutosave(async () => { if (!finished) await saveWorkout(workout); }, 250);
+  const scheduleSave = (delay) => {
     updateContext();
     updateProgress();
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveNow, delay);
+    autosave.schedule(delay);
   };
-  const unregister = registerFlusher(saveNow);
 
   // ---------- Kopf: Plan, Stoppuhr, Fortschritt ----------
   const head = html(`
@@ -237,19 +226,7 @@ export async function renderWorkout(page) {
   page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
   const listEl = html('<ul class="plan-items workout-entries no-reorder" id="workout-entries"></ul>');
   page.appendChild(listEl);
-  page.appendChild(html(`
-    <div class="stack mt">
-      <button type="button" class="btn secondary block" data-action="add-entry">${icons.plus}<span>Übung hinzufügen</span></button>
-      <button type="button" class="btn secondary block" data-action="toggle-reorder" aria-pressed="false">${icons.grip}<span>Reihenfolge ändern</span></button>
-    </div>`));
-  // Verschiebemodus: Griffe nur nach Tippen auf den Knopf, Sätze dabei eingeklappt
-  const reorderBtn = page.querySelector('[data-action="toggle-reorder"]');
-  reorderBtn.addEventListener('click', () => {
-    const on = listEl.classList.toggle('no-reorder') === false;
-    listEl.classList.toggle('reorder', on);
-    reorderBtn.setAttribute('aria-pressed', String(on));
-    reorderBtn.querySelector('span').textContent = on ? 'Fertig' : 'Reihenfolge ändern';
-  });
+  page.appendChild(html(listButtonsHtml('add-entry')));
   page.appendChild(html(`
     <div class="stack mt-lg">
       <button type="button" class="btn block" data-action="finish">${icons.check}<span>Training beenden</span></button>
@@ -257,26 +234,7 @@ export async function renderWorkout(page) {
     </div>`));
 
   function entryHtml(entry) {
-    const rows = entry.sets.map((s, i) => `
-      <div class="set-row workout-set ${s.done ? 'done' : ''}" data-set-index="${i}">
-        <span class="set-no">${i + 1}</span>
-        <div class="stepper">
-          <button type="button" class="step-btn" data-action="weight-minus" aria-label="Gewicht Satz ${i + 1} verringern">−</button>
-          <input class="num-input" data-field="weight" type="text" inputmode="decimal" autocomplete="off"
-            value="${esc(formatKg(s.weight))}" aria-label="Gewicht Satz ${i + 1} in kg">
-          <button type="button" class="step-btn" data-action="weight-plus" aria-label="Gewicht Satz ${i + 1} erhöhen">+</button>
-        </div>
-        <div class="stepper">
-          <button type="button" class="step-btn" data-action="reps-minus" aria-label="Wiederholungen Satz ${i + 1} verringern">−</button>
-          <input class="num-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-            value="${esc(s.reps)}" aria-label="Wiederholungen Satz ${i + 1}">
-          <button type="button" class="step-btn" data-action="reps-plus" aria-label="Wiederholungen Satz ${i + 1} erhöhen">+</button>
-        </div>
-        <button type="button" class="check-btn" data-action="toggle-done" aria-pressed="${s.done}"
-          aria-label="Satz ${i + 1} ${s.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>
-        ${hintHtml(s, entry)}
-        ${lastHtml(entry, i)}
-      </div>`).join('');
+    const rows = entry.sets.map((s, i) => setRowHtml(s, i, { workout: true, after: hintHtml(s, entry) + lastHtml(entry, i) })).join('');
     const range = formatRepRange(entry.repMin, entry.repMax);
     const ex = exById.get(entry.exerciseId);
     return `
@@ -298,16 +256,9 @@ export async function renderWorkout(page) {
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
           ${range ? `<div class="range-line body-range">Wdh.-Bereich ${esc(range)}</div>` : (free ? '' : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>')}
-          <div class="sets-count">
-            <span class="label">Sätze</span>
-            <div class="stepper">
-              <button type="button" class="step-btn" data-action="sets-minus" aria-label="Letzten Satz entfernen">−</button>
-              <span class="value">${entry.sets.length}</span>
-              <button type="button" class="step-btn" data-action="sets-plus" aria-label="Satz hinzufügen">+</button>
-            </div>
-          </div>
+          ${setsCountHtml(entry.sets.length)}
           <div class="sets-table">
-            <div class="set-head workout-set"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span><span>Erl.</span></div>
+            ${setHeadHtml(true)}
             ${rows}
           </div>
         </div>
@@ -376,15 +327,6 @@ export async function renderWorkout(page) {
       scheduleSave(0);
       return;
     }
-    if (action === 'reps-plus' || action === 'reps-minus') {
-      const { row, set } = setOf(entry, btn);
-      if (!set) return;
-      set.reps = Math.max(0, set.reps + (action === 'reps-plus' ? 1 : -1));
-      row.querySelector('[data-field="reps"]').value = String(set.reps);
-      updateHint(row, set, entry);
-      scheduleSave();
-      return;
-    }
     if (action === 'toggle-done') {
       const { row, set } = setOf(entry, btn);
       if (!set) return;
@@ -396,28 +338,6 @@ export async function renderWorkout(page) {
       updateSummary(li, entry);
       updateDoneState(li, entry);
       if (set.done && allDone(entry)) advanceFrom(entry);
-      scheduleSave(0);
-      return;
-    }
-    if (action === 'weight-plus' || action === 'weight-minus') {
-      const { row, set } = setOf(entry, btn);
-      if (!set) return;
-      set.weight = Math.max(0, Math.round((set.weight + (action === 'weight-plus' ? WEIGHT_STEP : -WEIGHT_STEP)) * 1000) / 1000);
-      row.querySelector('[data-field="weight"]').value = formatKg(set.weight);
-      scheduleSave();
-      return;
-    }
-    if (action === 'sets-plus') {
-      const last = entry.sets[entry.sets.length - 1] || { weight: 0, reps: 10 };
-      entry.sets.push({ weight: last.weight, reps: last.reps, done: false, targetWeight: null, targetReps: null });
-      rerenderEntry(entry);
-      scheduleSave(0);
-      return;
-    }
-    if (action === 'sets-minus') {
-      if (entry.sets.length <= 1) { toast('Mindestens ein Satz'); return; }
-      entry.sets.pop();
-      rerenderEntry(entry);
       scheduleSave(0);
       return;
     }
@@ -452,68 +372,28 @@ export async function renderWorkout(page) {
     el.hidden = !hint;
   }
 
-  listEl.addEventListener('input', (e) => {
-    const input = e.target.closest('[data-field]');
-    if (!input) return;
-    const { entry } = findEntry(input);
-    const { set } = setOf(entry, input);
-    if (!set) return;
-    if (input.dataset.field === 'weight') {
-      const v = parseKg(input.value);
-      input.setAttribute('aria-invalid', v === null ? 'true' : 'false');
-      if (v === null) return;
-      set.weight = v;
-    } else {
-      const digits = input.value.replace(/\D/g, '').slice(0, 4);
-      if (digits !== input.value) input.value = digits;
-      set.reps = digits === '' ? 0 : Number(digits);
-      updateHint(input.closest('[data-set-index]'), set, entry);
-    }
-    scheduleSave();
+  // Gewicht, Wiederholungen und Anzahl der Sätze (gemeinsam mit dem Planeditor)
+  bindSetEditor(listEl, {
+    find: findEntry,
+    newSet: (last) => ({ weight: last.weight, reps: last.reps, done: false, targetWeight: null, targetReps: null }),
+    // Abgehakte Sätze lassen sich nur im Debug-Modus entfernen
+    canRemoveSet: (entry) => (!entry.sets[entry.sets.length - 1].done || isDebug()
+      ? true : 'Abgehakte Sätze lassen sich nur im Debug-Modus entfernen'),
+    onValue: (li, entry, row, set, field) => { if (field === 'reps') updateHint(row, set, entry); },
+    onSets: (li, entry) => rerenderEntry(entry),
+    save: scheduleSave,
   });
 
-  listEl.addEventListener('focusout', (e) => {
-    const input = e.target.closest('[data-field]');
-    if (!input) return;
-    const { entry } = findEntry(input);
-    const { set } = setOf(entry, input);
-    if (!set) return;
-    input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set.reps);
-    input.removeAttribute('aria-invalid');
-  });
-
-  listEl.addEventListener('focus', (e) => {
-    if (e.target.matches('[data-field]')) setTimeout(() => e.target.select(), 0);
-  }, true);
-
-  const unsortable = makeSortable(listEl, {
-    handleSelector: '.drag-handle',
+  const unsortable = bindReorder(listEl, page.querySelector('[data-action="toggle-reorder"]'), {
     itemSelector: '.plan-item',
-    scrollContainer: document.getElementById('view'),
-    onEnd: (order) => {
-      const byId = new Map(workout.entries.map(x => [x.id, x]));
-      workout.entries = order.map(id => byId.get(id)).filter(Boolean);
-      scheduleSave(0);
-    },
+    onOrder: (order) => { workout.entries = reorderById(workout.entries, order); scheduleSave(0); },
   });
 
   // ---------- Übung hinzufügen ----------
   const addBtn = page.querySelector('[data-action="add-entry"]');
   addBtn.addEventListener('click', () => {
-    const content = html(`
-      <div>
-        ${isDebug() ? `<div class="stack" style="margin-bottom:12px">
-          <button type="button" class="btn secondary block" data-action="create-exercise">${icons.plus}<span>Neue Übung anlegen</span></button>
-        </div>` : ''}
-        ${exercises.length
-          ? `<ul class="list">${exercises.map(ex => `
-              <li><button type="button" class="list-item" data-pick="${esc(ex.id)}">
-                <div class="grow"><div class="title">${esc(ex.name)}</div></div>
-              </button></li>`).join('')}</ul>`
-          : '<div class="empty">Noch keine Übungen vorhanden.</div>'}
-      </div>`);
-    const sheet = openSheet({ title: 'Übung hinzufügen', content });
-    const add = (ex) => {
+    openExercisePicker(exercises, (ex, created) => {
+      exById.set(ex.id, ex);
       const entry = newEntry(ex);
       // Freies Training: Werte vom letzten Mal vorausfüllen (nur erledigte Sätze)
       const last = free ? (lastSets.get(ex.id) || []).filter(s => s.done) : [];
@@ -522,20 +402,7 @@ export async function renderWorkout(page) {
       renderEntries();
       scheduleSave(0);
       listEl.lastElementChild?.scrollIntoView({ block: 'center' });
-      toast(`${ex.name} hinzugefügt`);
-    };
-    content.addEventListener('click', async (e) => {
-      const pick = e.target.closest('[data-pick]');
-      if (pick) { sheet.close(); add(exById.get(pick.dataset.pick)); return; }
-      if (e.target.closest('[data-action="create-exercise"]')) {
-        sheet.close();
-        const name = await promptDialog({ title: 'Neue Übung', label: 'Name', confirmLabel: 'Anlegen' });
-        if (!name) return;
-        const ex = await saveExercise({ name, notes: '' });
-        exercises.push(ex);
-        exById.set(ex.id, ex);
-        add(ex);
-      }
+      toast(created ? `${ex.name} angelegt und hinzugefügt` : `${ex.name} hinzugefügt`);
     });
   });
 
@@ -553,7 +420,7 @@ export async function renderWorkout(page) {
       });
       if (!discard) return;
       finished = true;
-      clearTimeout(saveTimer);
+      autosave.cancel();
       await deleteWorkout(workout.id);
       notifyWorkoutChanged();
       toast('Training verworfen, nichts gespeichert');
@@ -569,7 +436,7 @@ export async function renderWorkout(page) {
     });
     if (!ok) return;
     finished = true;
-    clearTimeout(saveTimer);
+    autosave.cancel();
     const result = await finishWorkout(workout);
     await showSummary(result);
     navigate('#/verlauf/' + workout.id, { replace: true });
@@ -580,11 +447,12 @@ export async function renderWorkout(page) {
     let newRecords = [];
     try {
       const records = await refreshRecords();
-      const names = new Map(fin.entries.map(e => [e.exerciseId, e.exerciseName]));
-      const exs = await getAll('exercises');
-      newRecords = exs
-        .filter(ex => names.has(ex.id) && records.get(ex.id)?.workoutId === fin.id)
-        .map(ex => `• ${ex.name}: ${formatKg(ex.record.weight)} kg × ${ex.record.reps}`);
+      // Übungen sind schon geladen: keine weitere Datenbankabfrage nötig
+      const names = new Map(fin.entries.map(e => [e.exerciseId, exById.get(e.exerciseId)?.name || e.exerciseName]));
+      newRecords = [...names]
+        .filter(([id]) => records.get(id)?.workoutId === fin.id)
+        .sort((a, b) => a[1].localeCompare(b[1], 'de', { sensitivity: 'base' }))
+        .map(([id, name]) => `• ${name}: ${formatKg(records.get(id).weight)} kg × ${records.get(id).reps}`);
     } catch (err) { console.error(err); }
     const done = countDone(fin), total = countSets(fin), volume = workoutVolume(fin);
     const lines = [
@@ -611,8 +479,8 @@ export async function renderWorkout(page) {
     if (audio) audio.close().catch(() => {});
     unsortable();
     await unbindNotes();
-    await saveNow();
-    unregister();
+    await autosave.now();
+    autosave.dispose();
     notifyWorkoutChanged();
   };
 }
