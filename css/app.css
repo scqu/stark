@@ -611,9 +611,6 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .history-head .grow { flex: 1; min-width: 0; }
 .history-head .title { font-weight: 650; font-size: 17px; }
 .history-head .sub { color: var(--text-2); font-size: 14px; }
-.history-exercises { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); display: grid; gap: 4px; font-size: 14px; }
-.history-exercises li { display: flex; gap: 8px; justify-content: space-between; }
-.history-exercises .ex-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .history-entry { padding: 12px 14px; margin-top: 12px; }
 .history-entry .title { font-weight: 650; font-size: 17px; margin-bottom: 6px; }
