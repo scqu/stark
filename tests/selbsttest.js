@@ -616,6 +616,36 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.waitForSelector('.hero-dumbbell');
     const woAfter = await idb(page, async (all) => all('workouts'));
     check('Leeres Training wird nicht im Verlauf gespeichert', emptyMsg.includes('nicht im Verlauf') && woAfter.length === woBefore && !woAfter.some(w => w.status === 'active') && !(await page.isVisible('#workout-banner')), emptyMsg);
+    // Freies Training: ohne Plan, Übungen frei wählen, im Verlauf gespeichert, kein neuer Plan
+    const plansBefore = await idb(page, async (all) => all('plans'));
+    await page.goto(BASE + '#/plaene');
+    await page.waitForSelector('[data-action=free-workout]');
+    await page.click('[data-action=free-workout]');
+    await page.waitForSelector('.sheet [data-pick]');
+    check('Freies Training startet leer und öffnet die Übungsauswahl', page.url().endsWith('#/training') && (await page.$$('#workout-entries > .plan-item')).length === 0);
+    await page.click('.sheet [data-pick]:has-text("Bankdrücken")');
+    await page.waitForSelector('#workout-entries > .plan-item');
+    const freeW = await page.locator('#workout-entries > .plan-item').first().locator('.set-row [data-field=weight]').first().inputValue();
+    check('Freies Training: Werte vom letzten Mal vorausgefüllt', freeW === '62,5', freeW);
+    await page.locator('#workout-entries [data-action=toggle-done]').first().click();
+    await page.click('[data-action=finish]');
+    await page.waitForSelector('.dialog');
+    const freeMsg = await page.textContent('.dialog');
+    await page.click('.dialog button:has-text("Training beenden")');
+    await page.waitForSelector('.dialog >> text=Training beendet');
+    await page.click('.dialog button:has-text("Zum Verlauf")');
+    await page.waitForSelector('.history-entry');
+    const plansAfterFree = await idb(page, async (all) => all('plans'));
+    const freeWo = (await idb(page, async (all) => all('workouts'))).find(w => w.free);
+    check('Freies Training im Verlauf, aber kein neuer oder geänderter Plan',
+      freeMsg.includes('nicht als Plan') && freeWo && freeWo.status === 'finished' && freeWo.planId === null && freeWo.entries.length === 1 &&
+      JSON.stringify(plansAfterFree) === JSON.stringify(plansBefore) && !(await page.$('[data-action=open-plan]')) && (await page.textContent('.page')).includes('Freies Training'), freeMsg);
+    // Wieder entfernen, damit die folgenden Prüfungen (Wochenziel, letztes Training) unverändert bleiben
+    await idb(page, async (all, put, id) => {
+      const db = await new Promise(r => { const q = indexedDB.open('stark'); q.onsuccess = () => r(q.result); });
+      await new Promise(r => { const tx = db.transaction('workouts', 'readwrite'); tx.objectStore('workouts').delete(id); tx.oncomplete = r; });
+      db.close();
+    }, freeWo.id);
     await page.goto(BASE + '#/einstellungen');
     await page.click('[data-action=goal-plus]');
     await page.waitForTimeout(200);

@@ -37,7 +37,7 @@ export async function renderWorkout(page) {
     page.appendChild(html(`
       <div class="empty">
         <strong>Kein aktives Training</strong>
-        Starte ein Training über den Play-Button bei einem Plan.
+        Starte ein Training über den Play-Button bei einem Plan oder als freies Training.
         <div class="mt"><a class="btn" href="#/plaene">Zu den Plänen</a></div>
       </div>`));
     return;
@@ -69,7 +69,8 @@ export async function renderWorkout(page) {
     }
   }
 
-  const updateContext = () => setContext('Training', `Plan „${workout.planName}“ (${plural(workout.entries.length, 'Übung', 'Übungen')}, ${countDone(workout)}/${countSets(workout)} Sätze erledigt)`);
+  const free = !!workout.free;
+  const updateContext = () => setContext('Training', `${free ? 'Freies Training' : `Plan „${workout.planName}“`} (${plural(workout.entries.length, 'Übung', 'Übungen')}, ${countDone(workout)}/${countSets(workout)} Sätze erledigt)`);
   updateContext();
 
   // ---------- Speichern: sofort (leicht verzögert) bei jeder Änderung ----------
@@ -285,7 +286,7 @@ export async function renderWorkout(page) {
         </div>
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
-          ${range ? `<div class="range-line body-range">Wdh.-Bereich ${esc(range)}</div>` : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>'}
+          ${range ? `<div class="range-line body-range">Wdh.-Bereich ${esc(range)}</div>` : (free ? '' : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>')}
           <div class="sets-count">
             <span class="label">Sätze</span>
             <div class="stepper">
@@ -305,7 +306,7 @@ export async function renderWorkout(page) {
   function renderEntries() {
     listEl.innerHTML = workout.entries.length
       ? workout.entries.map(entryHtml).join('')
-      : '<li class="empty" style="padding:24px 8px">Keine Übungen im Training.</li>';
+      : `<li class="empty" style="padding:24px 8px">${free ? 'Wähle deine Übungen mit „Übung hinzufügen“.' : 'Keine Übungen im Training.'}</li>`;
   }
   renderEntries();
   if (rangeFilled) scheduleSave(0);
@@ -412,7 +413,7 @@ export async function renderWorkout(page) {
     if (action === 'remove-entry') {
       const ok = await confirmDialog({
         title: 'Aus Training entfernen?',
-        message: `„${entry.exerciseName}“ wird aus diesem Training entfernt. Der Plan bleibt unverändert.`,
+        message: `„${entry.exerciseName}“ wird aus diesem Training entfernt.${free ? '' : ' Der Plan bleibt unverändert.'}`,
         confirmLabel: 'Entfernen', danger: true,
       });
       if (!ok) return;
@@ -486,7 +487,8 @@ export async function renderWorkout(page) {
   });
 
   // ---------- Übung hinzufügen ----------
-  page.querySelector('[data-action="add-entry"]').addEventListener('click', () => {
+  const addBtn = page.querySelector('[data-action="add-entry"]');
+  addBtn.addEventListener('click', () => {
     const content = html(`
       <div>
         ${isDebug() ? `<div class="stack" style="margin-bottom:12px">
@@ -501,7 +503,11 @@ export async function renderWorkout(page) {
       </div>`);
     const sheet = openSheet({ title: 'Übung hinzufügen', content });
     const add = (ex) => {
-      workout.entries.push(newEntry(ex));
+      const entry = newEntry(ex);
+      // Freies Training: Werte vom letzten Mal vorausfüllen (nur erledigte Sätze)
+      const last = free ? (lastSets.get(ex.id) || []).filter(s => s.done) : [];
+      if (last.length) entry.sets = last.map(s => ({ weight: s.weight, reps: s.reps, done: false, targetWeight: null, targetReps: null }));
+      workout.entries.push(entry);
       renderEntries();
       scheduleSave(0);
       listEl.lastElementChild?.scrollIntoView({ block: 'center' });
@@ -529,7 +535,9 @@ export async function renderWorkout(page) {
       // Nichts abgehakt: Training verwerfen statt einen leeren Eintrag im Verlauf zu speichern.
       const discard = await confirmDialog({
         title: 'Training beenden?',
-        message: `Kein Satz abgehakt. Das Training wird nicht im Verlauf gespeichert und „${workout.planName}“ bleibt unverändert.`,
+        message: free
+          ? 'Kein Satz abgehakt. Das Training wird nicht im Verlauf gespeichert.'
+          : `Kein Satz abgehakt. Das Training wird nicht im Verlauf gespeichert und „${workout.planName}“ bleibt unverändert.`,
         confirmLabel: 'Training verwerfen', danger: true,
       });
       if (!discard) return;
@@ -543,7 +551,9 @@ export async function renderWorkout(page) {
     }
     const ok = await confirmDialog({
       title: 'Training beenden?',
-      message: `${done} von ${plural(total, 'Satz', 'Sätzen')} abgehakt.\n\nDie abgehakten Werte werden als neue Sollwerte in „${workout.planName}“ übernommen. Nicht abgehakte Sätze werden im Verlauf als „nicht gemacht“ gespeichert.`,
+      message: free
+        ? `${done} von ${plural(total, 'Satz', 'Sätzen')} abgehakt.\n\nDas freie Training wird im Verlauf gespeichert, aber nicht als Plan. Nicht abgehakte Sätze erscheinen dort als „nicht gemacht“.`
+        : `${done} von ${plural(total, 'Satz', 'Sätzen')} abgehakt.\n\nDie abgehakten Werte werden als neue Sollwerte in „${workout.planName}“ übernommen. Nicht abgehakte Sätze werden im Verlauf als „nicht gemacht“ gespeichert.`,
       confirmLabel: 'Training beenden',
     });
     if (!ok) return;
@@ -581,6 +591,8 @@ export async function renderWorkout(page) {
   }
 
   const unbindNotes = bindNotesEditing(listEl, exById);
+  // Freies Training ohne Übungen: Auswahl gleich öffnen
+  if (free && !workout.entries.length) addBtn.click();
 
   return async () => {
     stopTick();

@@ -3,6 +3,7 @@
 // Workout {
 //   id, status: 'active' | 'finished',
 //   planId, planName,                 // Kopie zum Startzeitpunkt (Plan kann später geändert/gelöscht werden)
+//   free (optional)                   // Freies Training: ohne Plan (planId null), Übungen frei gewählt, ändert keinen Plan
 //   date (JJJJ-MM-TT), startedAt, finishedAt, updatedAt,
 //   entries: [ {
 //     id, planItemId (null bei im Training hinzugefügten Übungen), exerciseId, exerciseName, collapsed (nur Anzeige),
@@ -83,6 +84,30 @@ export async function startWorkout(plan, exById) {
       .map(i => newEntry(exById.get(i.exerciseId), i))
       // Nur die erste Übung aufgeklappt starten
       .map((e, idx) => ({ ...e, collapsed: idx > 0 })),
+  };
+  await put('workouts', workout);
+  notifyWorkoutChanged();
+  return { workout };
+}
+
+export const FREE_WORKOUT_NAME = 'Freies Training';
+
+/** Startet ein freies Training ohne Plan. Gibt { workout } oder { running } zurück. */
+export async function startFreeWorkout() {
+  const running = await getActiveWorkout();
+  if (running) return { running };
+  const t = now();
+  const workout = {
+    id: uid('wo_'),
+    status: 'active',
+    free: true,
+    planId: null,
+    planName: FREE_WORKOUT_NAME,
+    date: localDate(),
+    startedAt: t,
+    finishedAt: null,
+    updatedAt: t,
+    entries: [],
   };
   await put('workouts', workout);
   notifyWorkoutChanged();

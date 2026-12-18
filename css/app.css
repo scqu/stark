@@ -358,6 +358,7 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 
 .toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
 .toolbar .btn { flex: 1; }
+.free-start { margin-bottom: 14px; }
 
 .search {
   margin-bottom: 14px;

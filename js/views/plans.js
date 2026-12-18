@@ -5,7 +5,7 @@ import { get, put, del, listPlans, listExercises, savePlan, saveExercise, newPla
 import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, openSheet, formatKg, parseKg, plural, formatRepRange, repRangeHint } from '../ui.js';
 import { makeSortable } from '../sortable.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
-import { startWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
+import { startWorkout, startFreeWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
 const WEIGHT_STEP = 0.5;
 
@@ -27,6 +27,11 @@ export async function renderList(page) {
     page.appendChild(toolbar);
     toolbar.querySelector('button').addEventListener('click', createPlan);
   }
+
+  // Freies Training: ohne Plan starten, Übungen im Training frei auswählen
+  const freeBtn = html(`<button type="button" class="btn secondary block free-start" data-action="free-workout">${icons.play}<span>Freies Training</span></button>`);
+  page.appendChild(freeBtn);
+  freeBtn.addEventListener('click', () => playPlan(null));
 
   if (!plans.length) {
     page.appendChild(html(`
@@ -95,7 +100,7 @@ export async function renderList(page) {
   return unsortable;
 }
 
-/** Startet ein Training. Läuft schon eins, gibt es nur einen Hinweis. */
+/** Startet ein Training (plan = null: freies Training). Läuft schon eins, gibt es nur einen Hinweis. */
 async function playPlan(plan) {
   const running = await getActiveWorkout();
   if (running) {
@@ -108,6 +113,11 @@ async function playPlan(plan) {
       ],
     });
     if (go) navigate('#/training');
+    return;
+  }
+  if (!plan) {
+    const { workout } = await startFreeWorkout();
+    if (workout) navigate('#/training');
     return;
   }
   const exById = new Map((await listExercises()).map(e => [e.id, e]));

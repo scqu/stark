@@ -141,7 +141,7 @@ export async function renderHistoryDetail(page, [id]) {
 async function confirmDelete(w) {
   const ok = await confirmDialog({
     title: 'Training löschen?',
-    message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird aus dem Verlauf gelöscht. Die Sollwerte im Plan bleiben unverändert.`,
+    message: `Das Training „${w.planName}“ vom ${formatDay(w)} wird aus dem Verlauf gelöscht.${w.planId ? ' Die Sollwerte im Plan bleiben unverändert.' : ''}`,
     confirmLabel: 'Löschen', danger: true,
   });
   if (!ok) return false;
