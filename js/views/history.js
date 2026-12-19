@@ -1,4 +1,5 @@
-// Verlauf: beendete Trainings. Werte erst in der Detailansicht; Löschen nur im Debug-Modus.
+// Verlauf: beendete Trainings. Liste nur mit Titel, Datum und bewegtem Gewicht;
+// Übungen und Werte erst in der Detailansicht. Löschen nur im Debug-Modus.
 
 import { setContext, setTitle, navigate, isDebug, rerender } from '../core.js';
 import { esc, html, formatKg, plural, icons, confirmDialog, undoToast } from '../ui.js';
@@ -37,7 +38,10 @@ export async function renderHistory(page) {
 
   const debug = isDebug();
   const list = html('<div class="history-list" id="history-list"></div>');
+  let totalVolume = 0;
   for (const w of workouts) {
+    const volume = workoutVolume(w);
+    totalVolume += volume;
     list.appendChild(html(`
       <div class="history-item" data-workout-id="${esc(w.id)}">
       <a class="card history-card" href="#/verlauf/${esc(w.id)}">
@@ -45,12 +49,10 @@ export async function renderHistory(page) {
           <div class="grow">
             <div class="title">${esc(w.planName)}</div>
             <div class="sub">${esc(formatDay(w))} · ${esc(formatTime(w.startedAt))} Uhr · ${esc(formatDuration(elapsed(w)))}</div>
+            ${volume ? `<div class="sub" data-volume>${esc(formatKg(volume))} kg bewegt</div>` : ''}
           </div>
           ${icons.chevron}
         </div>
-        <ul class="history-exercises">
-          ${w.entries.map(e => `<li><span class="ex-name">${esc(e.exerciseName)}</span></li>`).join('')}
-        </ul>
       </a>
       ${debug ? `<button type="button" class="icon-btn danger history-del" data-action="delete-workout" aria-label="Training „${esc(w.planName)}“ löschen">${icons.trash}</button>` : ''}
       </div>`));
@@ -62,7 +64,7 @@ export async function renderHistory(page) {
     const w = workouts.find(x => x.id === btn.closest('[data-workout-id]').dataset.workoutId);
     if (w && await confirmDelete(w)) rerender();
   });
-  page.appendChild(html(`<p class="muted small mt" style="text-align:center">${plural(workouts.length, 'Training', 'Trainings')}</p>`));
+  page.appendChild(html(`<p class="muted small mt" style="text-align:center" data-history-total>${plural(workouts.length, 'Training', 'Trainings')}${totalVolume ? ` · ${esc(formatKg(Math.round(totalVolume * 10) / 10))} kg bewegt` : ''}</p>`));
 }
 
 export async function renderHistoryDetail(page, [id]) {

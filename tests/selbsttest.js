@@ -603,7 +603,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/verlauf');
     await page.waitForSelector('#history-list');
     const hist = await page.textContent('#history-list');
-    check('Verlauf-Liste zeigt Plan und Übungen, Werte erst im Detail', hist.includes('Push A') && hist.includes('Bankdrücken') && hist.includes('Seitheben') && !hist.includes('kg'));
+    check('Verlauf-Liste zeigt nur Titel, Daten und bewegtes Gewicht, keine Übungen', hist.includes('Push A') && !hist.includes('Bankdrücken') && !hist.includes('Seitheben') && hist.includes('kg bewegt') && !hist.includes('×'), hist.replace(/\s+/g, ' '));
+    check('Verlauf-Liste: Gesamtsumme bewegtes Gewicht', (await page.textContent('[data-history-total]')).includes('kg bewegt'));
     check('Banner verschwindet nach dem Beenden', !(await page.isVisible('#workout-banner')));
     // Training ohne abgehakten Satz beenden: wird verworfen, nicht im Verlauf gespeichert
     const woBefore = await idb(page, async (all) => (await all('workouts')).length);
