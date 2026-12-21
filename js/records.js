@@ -8,6 +8,7 @@
 // Der Rekord wird in der Übung gespeichert:
 //   exercise.record = { weight, reps, score, date, workoutId }
 // Er ist abgeleitet und wird nach Beenden, Löschen und Import neu berechnet.
+// Trainings aus Plänen „Zählt nicht zum Wochenziel“ (mobility) zählen nicht mit.
 
 import { openDB, getMeta, setMeta } from './db.js';
 
@@ -37,6 +38,8 @@ export function bestSet(entry) {
 }
 
 const byStart = (a, b) => a.startedAt.localeCompare(b.startedAt);
+// Zählt für Rekorde und Fortschritt: beendet und kein Aufwärm-/Dehnplan
+const counted = (workouts) => workouts.filter(x => x.status === 'finished' && !x.mobility).sort(byStart);
 
 /**
  * Fortschritt einer Übung: bester Satz je Training, älteste zuerst.
@@ -44,7 +47,7 @@ const byStart = (a, b) => a.startedAt.localeCompare(b.startedAt);
  */
 export function progressFor(exerciseId, workouts) {
   const out = [];
-  for (const w of [...workouts].filter(x => x.status === 'finished').sort(byStart)) {
+  for (const w of counted(workouts)) {
     let best = null;
     for (const e of w.entries) {
       if (e.exerciseId !== exerciseId) continue;
@@ -59,7 +62,7 @@ export function progressFor(exerciseId, workouts) {
 /** Rekorde aller Übungen aus den beendeten Trainings. Map exerciseId -> record */
 export function computeRecords(workouts) {
   const records = new Map();
-  for (const w of [...workouts].filter(x => x.status === 'finished').sort(byStart)) {
+  for (const w of counted(workouts)) {
     for (const e of w.entries) {
       const b = bestSet(e);
       if (b && better(b, records.get(e.exerciseId))) {
@@ -115,7 +118,7 @@ export async function ensureRecords() {
 export function recordEvents(workouts) {
   const best = new Map();
   const events = [];
-  for (const w of [...workouts].filter(x => x.status === 'finished').sort(byStart)) {
+  for (const w of counted(workouts)) {
     for (const e of w.entries) {
       const b = bestSet(e);
       if (!b) continue;

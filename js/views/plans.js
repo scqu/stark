@@ -1,9 +1,10 @@
 // Trainingspläne: Liste und Editor (Übungen, Sätze, Sollwerte, Reihenfolge per Drag & Drop).
 
 import { setContext, setTitle, setSwitchTitle, navigate, isDebug, rerender, flushAll } from '../core.js';
-import { get, put, del, listPlans, listExercises, savePlan, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden } from '../db.js';
-import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, formatKg, plural, formatRepRange, repRangeHint } from '../ui.js';
-import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
+import { get, put, del, listPlans, listExercises, savePlan, newPlanItem, toRangeValue, savePlanOrder, setPlanHidden, setPlanMobility } from '../db.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, promptDialog, formatKg, formatSeconds, plural, formatRepRange, repRangeHint } from '../ui.js';
+import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, timedToggleHtml, timedSets, repSets, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
+import { refreshRecords } from '../records.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
 import { startWorkout, startFreeWorkout, getActiveWorkout, elapsed, formatDuration } from '../workout.js';
 
@@ -41,7 +42,7 @@ export async function renderList(page) {
     return;
   }
   const list = html('<ul class="list no-reorder" id="plan-list"></ul>');
-  const subText = (p) => `${plural(p.items.length, 'Übung', 'Übungen')} · ${plural(setCount(p), 'Satz', 'Sätze')}${p.hidden ? ' · ausgeblendet' : ''}`;
+  const subText = (p) => `${plural(p.items.length, 'Übung', 'Übungen')} · ${plural(setCount(p), 'Satz', 'Sätze')}${p.mobility ? ' · Mobilität' : ''}${p.hidden ? ' · ausgeblendet' : ''}`;
   for (const p of plans) {
     list.appendChild(html(`
       <li class="list-row${p.hidden ? ' is-hidden' : ''}" data-plan-id="${esc(p.id)}" data-sort-id="${esc(p.id)}">
@@ -131,7 +132,15 @@ function setsSummary(sets) {
   return `${plural(sets.length, 'Satz', 'Sätze')} · ${sets.map(s => s.reps).join('/')} Wdh.`;
 }
 
+function timedSummary(sets) {
+  if (!sets.length) return 'Keine Sätze';
+  return sets.every(s => s.seconds === sets[0].seconds)
+    ? `${sets.length} × ${formatSeconds(sets[0].seconds)}`
+    : `${plural(sets.length, 'Satz', 'Sätze')} · ${sets.map(s => s.seconds).join('/')} Sek.`;
+}
+
 function itemSummary(item) {
+  if (item.timed) return timedSummary(item.sets);
   const range = formatRepRange(item.repMin, item.repMax);
   return range ? `${setsSummary(item.sets)} · Bereich ${range}` : setsSummary(item.sets);
 }
@@ -183,6 +192,28 @@ export async function renderEditor(page, [planId]) {
       <input id="plan-name" class="input plan-name-input" type="text" maxlength="100" autocomplete="off"
         enterkeyhint="done" value="${esc(plan.name)}">
     </div>`));
+  // Aufwärmen/Dehnen: zählt nicht zum Wochenziel, keine Serie, keine Rekorde, im Verlauf grau
+  const mobilityRow = html(`
+    <ul class="list mobility-setting">
+      <li>
+        <label class="list-item">
+          <div class="grow">
+            <div class="title">Zählt nicht zum Wochenziel</div>
+            <div class="sub">Für Aufwärmen und Dehnen: keine Serie, keine Rekorde, im Verlauf grau.</div>
+          </div>
+          <input type="checkbox" class="switch" role="switch" data-mobility-toggle ${plan.mobility ? 'checked' : ''} aria-label="Zählt nicht zum Wochenziel">
+        </label>
+      </li>
+    </ul>`);
+  page.appendChild(mobilityRow);
+  mobilityRow.querySelector('[data-mobility-toggle]').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    await autosave.now(); // offene Änderungen zuerst, damit nichts überschrieben wird
+    if (on) plan.mobility = true; else delete plan.mobility;
+    await setPlanMobility(plan.id, on);
+    await refreshRecords();
+    toast(on ? 'Zählt nicht mehr zum Wochenziel' : 'Zählt wieder zum Wochenziel');
+  });
   page.appendChild(html('<h3 class="section-title">Übungen</h3>'));
   const listEl = html('<ul class="plan-items no-reorder" id="plan-items"></ul>');
   page.appendChild(listEl);
@@ -208,7 +239,8 @@ export async function renderEditor(page, [planId]) {
   function itemHtml(item) {
     const ex = exById.get(item.exerciseId);
     const name = ex ? ex.name : 'Unbekannte Übung';
-    const rows = item.sets.map((s, i) => setRowHtml(s, i, { after: hintHtml(s, item) })).join('');
+    const timed = !!item.timed;
+    const rows = item.sets.map((s, i) => setRowHtml(s, i, { timed, after: timed ? '' : hintHtml(s, item) })).join('');
     return `
       <li class="plan-item" data-sort-id="${esc(item.id)}" data-item-id="${esc(item.id)}">
         <div class="plan-item-head">
@@ -223,7 +255,8 @@ export async function renderEditor(page, [planId]) {
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
           ${setsCountHtml(item.sets.length)}
-          <div class="sets-count rep-range">
+          ${timedToggleHtml(timed)}
+          <div class="sets-count rep-range" ${timed ? 'hidden' : ''}>
             <span class="label">Wdh.-Bereich</span>
             <div class="range-inputs">
               <input class="reps-input" data-range="repMin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
@@ -234,7 +267,7 @@ export async function renderEditor(page, [planId]) {
             </div>
           </div>
           <div class="sets-table">
-            ${setHeadHtml()}
+            ${setHeadHtml(false, timed)}
             ${rows}
           </div>
         </div>
@@ -262,6 +295,7 @@ export async function renderEditor(page, [planId]) {
     li.querySelectorAll('[data-set-index]').forEach(row => {
       const set = item.sets[Number(row.dataset.setIndex)];
       const hintEl = row.querySelector('[data-hint]');
+      if (!hintEl) return;
       const hint = set ? repRangeHint(set.reps, item.repMin, item.repMax) : '';
       if (hintEl.textContent !== hint) hintEl.textContent = hint;
       hintEl.hidden = !hint;
@@ -278,7 +312,7 @@ export async function renderEditor(page, [planId]) {
   // Gewicht, Wiederholungen und Anzahl der Sätze (gemeinsam mit dem Training)
   bindSetEditor(listEl, {
     find: findItem,
-    newSet: (last) => ({ weight: last.weight, reps: last.reps }),
+    newSet: (last) => (last.seconds ? { weight: 0, reps: 0, seconds: last.seconds } : { weight: last.weight, reps: last.reps }),
     onValue: (li, item) => updateSummary(li, item),
     onSets: (li, item) => { rerenderItem(item); updatePlanSummary(); },
     save: scheduleSave,
@@ -317,6 +351,25 @@ export async function renderEditor(page, [planId]) {
         rerender();
       });
     }
+  });
+
+  // Zeit statt Wiederholungen (Dauer pro Satz, im Training mit Countdown)
+  listEl.addEventListener('change', (e) => {
+    const toggle = e.target.closest('[data-timed-toggle]');
+    if (!toggle) return;
+    const { entry: item } = findItem(toggle);
+    if (!item) return;
+    noteItem(item);
+    if (toggle.checked) {
+      item.timed = true;
+      item.sets = timedSets(item.sets);
+      item.repMin = item.repMax = null;
+    } else {
+      delete item.timed;
+      item.sets = repSets(item.sets);
+    }
+    rerenderItem(item);
+    scheduleSave(0);
   });
 
   // Wiederholungsbereich (nur im Plan)

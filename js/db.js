@@ -4,11 +4,13 @@
 // ------------------------------
 // exercises   { id, name, notes, record?, createdAt, updatedAt }
 //   record    { weight, reps, score, date, workoutId } – bester Satz aus dem Verlauf (abgeleitet, js/records.js)
-// plans       { id, name, items: PlanItem[], order?, hidden?, createdAt, updatedAt }
+// plans       { id, name, items: PlanItem[], order?, hidden?, mobility?, createdAt, updatedAt }
 //   order     Position in der Planliste (fehlt = hinten, nach Name); hidden = ausgeblendet
-//             (beide optional, alte Datensätze brauchen keine Migration)
-//   PlanItem  { id, exerciseId, sets: PlanSet[] }
-//   PlanSet   { weight (kg, Dezimalzahl), reps (ganze Zahl) }   -> Sollwerte
+//   mobility  true = zählt nicht zum Wochenziel (Aufwärmen/Dehnen: keine Serie, keine Rekorde)
+//             (alle optional, alte Datensätze brauchen keine Migration)
+//   PlanItem  { id, exerciseId, sets: PlanSet[], repMin, repMax, timed? }
+//   timed     true = Zeit-Übung: Dauer pro Satz statt Gewicht/Wdh. (weight und reps sind dann 0)
+//   PlanSet   { weight (kg, Dezimalzahl), reps (ganze Zahl), seconds? (nur bei timed) }   -> Sollwerte
 // suggestions { id, createdAt, context: { screen, route, details }, text, status: 'open'|'done', doneAt }
 // meta        { key, value }  z. B. lastBackupAt, firstUseAt
 //
@@ -210,6 +212,36 @@ export function newPlanItem(exerciseId, template) {
   return { id: uid('pi_'), exerciseId, sets, repMin: null, repMax: null };
 }
 
+/** Sollwerte eines Satzes; Zeit-Übungen haben nur eine Dauer (Sekunden, ganze Zahl ≥ 1). */
+export function cleanPlanSet(s, timed) {
+  if (timed) return { weight: 0, reps: 0, seconds: Math.max(1, Math.round(Number(s.seconds) || 0)) };
+  return { weight: Number(s.weight) || 0, reps: Math.max(0, Math.round(Number(s.reps) || 0)) };
+}
+
+/**
+ * Schaltet „Zählt nicht zum Wochenziel“ für einen Plan um und überträgt es auf alle
+ * Trainings dieses Plans (auch bereits beendete), in einer Transaktion.
+ */
+export async function setPlanMobility(planId, on) {
+  const db = await openDB();
+  const tx = db.transaction(['plans', 'workouts'], 'readwrite');
+  const plans = tx.objectStore('plans');
+  const p = await promisify(plans.get(planId));
+  if (p) {
+    const next = { ...p, updatedAt: now() };
+    if (on) next.mobility = true; else delete next.mobility;
+    plans.put(next);
+  }
+  const workouts = tx.objectStore('workouts');
+  for (const w of await promisify(workouts.index('planId').getAll(planId))) {
+    if (!!w.mobility === !!on) continue;
+    const next = { ...w };
+    if (on) next.mobility = true; else delete next.mobility;
+    workouts.put(next);
+  }
+  await txDone(tx);
+}
+
 export async function savePlan(plan) {
   const t = now();
   const rec = {
@@ -218,13 +250,15 @@ export async function savePlan(plan) {
     items: (plan.items || []).map(i => ({
       id: i.id || uid('pi_'),
       exerciseId: i.exerciseId,
-      sets: i.sets.map(s => ({ weight: Number(s.weight) || 0, reps: Math.max(0, Math.round(Number(s.reps) || 0)) })),
+      sets: i.sets.map(s => cleanPlanSet(s, i.timed)),
       // Optionaler Wiederholungsbereich pro Übung im Plan (null = keiner)
-      repMin: toRangeValue(i.repMin),
-      repMax: toRangeValue(i.repMax),
+      repMin: i.timed ? null : toRangeValue(i.repMin),
+      repMax: i.timed ? null : toRangeValue(i.repMax),
+      ...(i.timed ? { timed: true } : {}),
     })),
     ...(Number.isFinite(plan.order) ? { order: plan.order } : {}),
     ...(plan.hidden ? { hidden: true } : {}),
+    ...(plan.mobility ? { mobility: true } : {}),
     createdAt: plan.createdAt || t,
     updatedAt: t,
   };

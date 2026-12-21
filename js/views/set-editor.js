@@ -8,6 +8,12 @@ import { esc, html, icons, toast, openSheet, promptDialog, formatKg, parseKg } f
 import { makeSortable } from '../sortable.js';
 
 export const WEIGHT_STEP = 0.5;
+export const SECONDS_STEP = 5;
+export const DEFAULT_SECONDS = 30;
+
+/** Sätze beim Umschalten auf Zeit (Dauer statt Gewicht/Wdh.) oder zurück. */
+export const timedSets = (sets) => sets.map(s => ({ ...s, weight: 0, reps: 0, seconds: s.seconds || DEFAULT_SECONDS }));
+export const repSets = (sets) => sets.map(({ seconds: _s, ...s }) => ({ ...s, weight: 0, reps: 10 }));
 
 // ---------- Automatisches Speichern ----------
 
@@ -49,33 +55,60 @@ function stepperHtml(field, value, i, { inputmode, label, what }) {
 /**
  * Eine Satzzeile.
  * opts.workout: Zeile im Training (Wiederholungen mit Plus/Minus, Haken zum Abhaken)
+ * opts.timed:   Zeit-Übung: Dauer in Sekunden statt Gewicht/Wdh. (im Training mit Countdown-Knopf)
  * opts.after:   zusätzliches HTML unter der Zeile (Hinweise, „Letztes Mal“)
  */
-export function setRowHtml(set, i, { workout = false, after = '' } = {}) {
-  const weight = stepperHtml('weight', formatKg(set.weight), i,
-    { inputmode: 'decimal', label: `Gewicht Satz ${i + 1} in kg`, what: 'Gewicht' });
-  const reps = workout
-    ? stepperHtml('reps', set.reps, i, { inputmode: 'numeric', label: `Wiederholungen Satz ${i + 1}`, what: 'Wiederholungen' })
-    : `
-        <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-          value="${esc(set.reps)}" aria-label="Wiederholungen Satz ${i + 1}">`;
+export function setRowHtml(set, i, { workout = false, timed = false, after = '' } = {}) {
   const check = workout
     ? `
         <button type="button" class="check-btn" data-action="toggle-done" aria-pressed="${!!set.done}"
           aria-label="Satz ${i + 1} ${set.done ? 'nicht mehr ' : ''}abhaken">${icons.check}</button>`
     : '';
+  let cells;
+  if (timed) {
+    const seconds = stepperHtml('seconds', set.seconds || 0, i,
+      { inputmode: 'numeric', label: `Dauer Satz ${i + 1} in Sekunden`, what: 'Dauer' });
+    const third = workout
+      ? `
+        <button type="button" class="btn secondary countdown-btn" data-action="countdown" aria-label="Countdown Satz ${i + 1} starten">${icons.play}</button>`
+      : '<span class="unit muted">Sek.</span>';
+    cells = seconds + third;
+  } else {
+    const weight = stepperHtml('weight', formatKg(set.weight), i,
+      { inputmode: 'decimal', label: `Gewicht Satz ${i + 1} in kg`, what: 'Gewicht' });
+    const reps = workout
+      ? stepperHtml('reps', set.reps, i, { inputmode: 'numeric', label: `Wiederholungen Satz ${i + 1}`, what: 'Wiederholungen' })
+      : `
+        <input class="reps-input" data-field="reps" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+          value="${esc(set.reps)}" aria-label="Wiederholungen Satz ${i + 1}">`;
+    cells = weight + reps;
+  }
   return `
-      <div class="set-row${workout ? ' workout-set' : ''}${set.done ? ' done' : ''}" data-set-index="${i}">
-        <span class="set-no">${i + 1}</span>${weight}${reps}${check}
+      <div class="set-row${workout ? ' workout-set' : ''}${timed ? ' timed-set' : ''}${set.done ? ' done' : ''}" data-set-index="${i}">
+        <span class="set-no">${i + 1}</span>${cells}${check}
         ${after}
       </div>`;
 }
 
 /** Kopfzeile der Satztabelle. */
-export function setHeadHtml(workout = false) {
+export function setHeadHtml(workout = false, timed = false) {
+  if (timed) {
+    return workout
+      ? '<div class="set-head workout-set"><span>Satz</span><span>Dauer (Sek.)</span><span>Start</span><span>Erl.</span></div>'
+      : '<div class="set-head"><span>Satz</span><span>Dauer (Sek.)</span><span></span></div>';
+  }
   return workout
     ? '<div class="set-head workout-set"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span><span>Erl.</span></div>'
     : '<div class="set-head"><span>Satz</span><span>Gewicht (kg)</span><span>Wdh.</span></div>';
+}
+
+/** Schalter „Zeit statt Wiederholungen“ für eine Übung im Plan. */
+export function timedToggleHtml(on) {
+  return `
+          <label class="sets-count timed-toggle">
+            <span class="label">Zeit statt Wiederholungen</span>
+            <input type="checkbox" class="switch" role="switch" data-timed-toggle ${on ? 'checked' : ''} aria-label="Zeit statt Wiederholungen">
+          </label>`;
 }
 
 /** Zeile „Sätze − n +“, optional mit Wdh.-Bereich (nur Zahlen) rechtsbündig darunter. */
@@ -131,11 +164,15 @@ export function bindSetEditor(listEl, { find, newSet, canRemoveSet = () => true,
     const { li, entry } = find(btn);
     if (!entry) return;
 
-    if (action === 'weight-plus' || action === 'weight-minus' || action === 'reps-plus' || action === 'reps-minus') {
+    if (/^(weight|reps|seconds)-(plus|minus)$/.test(action)) {
       const { row, set } = setOf(entry, btn);
       if (!set) return;
       const plus = action.endsWith('plus');
-      if (action.startsWith('weight')) {
+      if (action.startsWith('seconds')) {
+        set.seconds = Math.max(SECONDS_STEP, (set.seconds || 0) + (plus ? SECONDS_STEP : -SECONDS_STEP));
+        row.querySelector('[data-field="seconds"]').value = String(set.seconds);
+        onValue(li, entry, row, set, 'seconds');
+      } else if (action.startsWith('weight')) {
         set.weight = Math.max(0, Math.round((set.weight + (plus ? WEIGHT_STEP : -WEIGHT_STEP)) * 1000) / 1000);
         row.querySelector('[data-field="weight"]').value = formatKg(set.weight);
         onValue(li, entry, row, set, 'weight');
@@ -177,7 +214,7 @@ export function bindSetEditor(listEl, { find, newSet, canRemoveSet = () => true,
     } else {
       const digits = input.value.replace(/\D/g, '').slice(0, 4);
       if (digits !== input.value) input.value = digits;
-      set.reps = digits === '' ? 0 : Number(digits);
+      set[input.dataset.field === 'seconds' ? 'seconds' : 'reps'] = digits === '' ? 0 : Number(digits);
     }
     onValue(li, entry, row, set, input.dataset.field);
     save();
@@ -189,7 +226,7 @@ export function bindSetEditor(listEl, { find, newSet, canRemoveSet = () => true,
     if (!input) return;
     const { set } = setOf(find(input).entry, input);
     if (!set) return;
-    input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set.reps);
+    input.value = input.dataset.field === 'weight' ? formatKg(set.weight) : String(set[input.dataset.field]);
     input.removeAttribute('aria-invalid');
   });
 

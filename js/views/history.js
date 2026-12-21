@@ -1,8 +1,9 @@
 // Verlauf: beendete Trainings. Liste nur mit Titel, Datum und bewegtem Gewicht;
 // Übungen und Werte erst in der Detailansicht. Löschen nur im Debug-Modus.
+// Trainings aus Plänen „Zählt nicht zum Wochenziel“ (Aufwärmen/Dehnen) stehen grau in der Liste.
 
 import { setContext, setTitle, navigate, isDebug, rerender } from '../core.js';
-import { esc, html, formatKg, plural, icons, confirmDialog, undoToast } from '../ui.js';
+import { esc, html, formatKg, formatSeconds, plural, icons, confirmDialog, undoToast } from '../ui.js';
 import { get, put, getAll } from '../db.js';
 import { refreshRecords, bestSet } from '../records.js';
 import { listFinishedWorkouts, getWorkout, deleteWorkout, getActiveWorkout, elapsed, formatDuration, workoutVolume } from '../workout.js';
@@ -38,18 +39,20 @@ export async function renderHistory(page) {
 
   const debug = isDebug();
   const list = html('<div class="history-list" id="history-list"></div>');
-  let totalVolume = 0;
+  let totalVolume = 0, mobilityCount = 0;
   for (const w of workouts) {
     const volume = workoutVolume(w);
     totalVolume += volume;
+    if (w.mobility) mobilityCount++;
     list.appendChild(html(`
-      <div class="history-item" data-workout-id="${esc(w.id)}">
+      <div class="history-item${w.mobility ? ' mobility' : ''}" data-workout-id="${esc(w.id)}">
       <a class="card history-card" href="#/verlauf/${esc(w.id)}">
         <div class="history-head">
           <div class="grow">
             <div class="title">${esc(w.planName)}</div>
             <div class="sub">${esc(formatDay(w))} · ${esc(formatTime(w.startedAt))} Uhr · ${esc(formatDuration(elapsed(w)))}</div>
             ${volume ? `<div class="sub" data-volume>${esc(formatKg(volume))} kg bewegt</div>` : ''}
+            ${w.mobility ? '<div class="sub mobility-tag">Mobilität · zählt nicht zum Wochenziel</div>' : ''}
           </div>
           ${icons.chevron}
         </div>
@@ -64,7 +67,8 @@ export async function renderHistory(page) {
     const w = workouts.find(x => x.id === btn.closest('[data-workout-id]').dataset.workoutId);
     if (w && await confirmDelete(w)) rerender();
   });
-  page.appendChild(html(`<p class="muted small mt" style="text-align:center" data-history-total>${plural(workouts.length, 'Training', 'Trainings')}${totalVolume ? ` · ${esc(formatKg(Math.round(totalVolume * 10) / 10))} kg bewegt` : ''}</p>`));
+  const trainings = workouts.length - mobilityCount;
+  page.appendChild(html(`<p class="muted small mt" style="text-align:center" data-history-total>${plural(trainings, 'Training', 'Trainings')}${mobilityCount ? ` · ${mobilityCount} × Mobilität` : ''}${totalVolume ? ` · ${esc(formatKg(Math.round(totalVolume * 10) / 10))} kg bewegt` : ''}</p>`));
 }
 
 export async function renderHistoryDetail(page, [id]) {
@@ -87,7 +91,7 @@ export async function renderHistoryDetail(page, [id]) {
   page.appendChild(html(`
     <div class="card workout-head">
       <div class="grow">
-        <div class="label">${esc(formatDay(w))}</div>
+        <div class="label">${esc(formatDay(w))}${w.mobility ? ' · Mobilität' : ''}</div>
         <div class="workout-plan">${esc(w.planName)}</div>
         <div class="sub">${esc(formatTime(w.startedAt))}–${esc(formatTime(w.finishedAt))} Uhr · ${done} von ${plural(total, 'Satz', 'Sätzen')} erledigt${volume ? ` · ${esc(formatKg(volume))} kg bewegt` : ''}</div>
       </div>
@@ -115,12 +119,19 @@ export async function renderHistoryDetail(page, [id]) {
       }
     }
     const rows = e.sets.map((s, i) => {
-      const target = s.targetWeight !== null && s.targetWeight !== undefined
-        ? `<span class="target">Soll ${esc(formatKg(s.targetWeight))} × ${esc(s.targetReps)}</span>` : '';
+      let vals, target;
+      if (e.timed) {
+        vals = formatSeconds(s.seconds);
+        target = s.targetSeconds ? `<span class="target">Soll ${esc(formatSeconds(s.targetSeconds))}</span>` : '';
+      } else {
+        vals = `${formatKg(s.weight)} kg × ${s.reps}`;
+        target = s.targetWeight !== null && s.targetWeight !== undefined
+          ? `<span class="target">Soll ${esc(formatKg(s.targetWeight))} × ${esc(s.targetReps)}</span>` : '';
+      }
       return `
         <div class="history-set ${s.done ? 'done' : 'missed'}">
           <span class="set-no">${i + 1}</span>
-          <span class="vals">${esc(formatKg(s.weight))} kg × ${esc(s.reps)} ${target}${i === recordIdx ? ' <span class="record-badge" data-record-badge>Rekord</span>' : ''}</span>
+          <span class="vals">${esc(vals)} ${target}${i === recordIdx ? ' <span class="record-badge" data-record-badge>Rekord</span>' : ''}</span>
           <span class="state">${s.done ? icons.check : 'nicht gemacht'}</span>
         </div>`;
     }).join('');
