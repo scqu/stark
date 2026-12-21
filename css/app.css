@@ -765,3 +765,19 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .progress-list a { display: grid; grid-template-columns: 76px 1fr auto; gap: 8px; padding: 9px 12px; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
 .progress-list .best { font-weight: 600; }
 .progress-list .score { color: var(--text-2); font-size: 13px; align-self: center; }
+
+/* Aufwärmen/Dehnen: Schalter im Plan, grau im Verlauf */
+.mobility-setting { margin: 0 0 4px; }
+.mobility-setting .sub { white-space: normal; overflow: visible; }
+.history-item.mobility .history-card { background: var(--surface-2); box-shadow: none; }
+.history-item.mobility .history-head .title { color: var(--text-2); }
+.mobility-tag { font-size: 13px; }
+
+/* Zeit-Übungen: Dauer statt Gewicht/Wdh., Countdown im Training */
+.timed-toggle { cursor: pointer; }
+.set-row .unit { text-align: center; font-size: 14px; }
+.countdown-btn { width: 100%; min-height: var(--tap); padding: 0 4px; font-variant-numeric: tabular-nums; font-weight: 700; }
+.countdown-btn svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.countdown-btn.running { background: var(--accent); color: var(--on-accent); }
+.countdown-bar .rest-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.countdown-bar { flex-wrap: nowrap; }

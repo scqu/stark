@@ -35,6 +35,7 @@ function prevWeek(ts) {
 export function weekStats(finishedWorkouts, goal, now = new Date()) {
   const perWeek = new Map();
   for (const w of finishedWorkouts) {
+    if (w.mobility) continue; // Aufwärmen/Dehnen zählt nicht zum Wochenziel
     const k = weekStart(w.startedAt);
     perWeek.set(k, (perWeek.get(k) || 0) + 1);
   }

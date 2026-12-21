@@ -42,8 +42,8 @@ export async function renderStart(page) {
       <div class="week-streak" data-streak>${esc(streakText)}</div>
     </a>`));
 
-  // ---------- Letztes Training ----------
-  const last = workouts[0];
+  // ---------- Letztes Training (ohne Aufwärmen/Dehnen) ----------
+  const last = workouts.find(w => !w.mobility);
   page.appendChild(html(last ? `
     <a class="card start-card" href="#/verlauf/${esc(last.id)}" data-last-workout>
       <div class="start-label">Letztes Training</div>

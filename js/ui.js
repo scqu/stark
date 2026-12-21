@@ -64,6 +64,12 @@ export function repRangeHint(reps, min, max) {
   return '';
 }
 
+/** Dauer einer Zeit-Übung: „45 Sek.“ oder „1:30 min“. */
+export function formatSeconds(sec) {
+  const n = Math.max(0, Math.round(Number(sec) || 0));
+  return n < 60 ? `${n} Sek.` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} min`;
+}
+
 export function formatKg(n) {
   return kgFormat.format(Number(n) || 0);
 }

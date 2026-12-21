@@ -4,12 +4,15 @@
 //   id, status: 'active' | 'finished',
 //   planId, planName,                 // Kopie zum Startzeitpunkt (Plan kann später geändert/gelöscht werden)
 //   free (optional)                   // Freies Training: ohne Plan (planId null), Übungen frei gewählt, ändert keinen Plan
+//   mobility (optional)               // aus einem Plan „Zählt nicht zum Wochenziel“: kein Wochenziel, keine Serie, keine Rekorde
 //   date (JJJJ-MM-TT), startedAt, finishedAt, updatedAt,
 //   entries: [ {
 //     id, planItemId (null bei im Training hinzugefügten Übungen), exerciseId, exerciseName, collapsed (nur Anzeige),
-//     sets: [ { weight, reps, done, targetWeight, targetReps } ]
+//     timed (optional)                // Zeit-Übung: Dauer statt Gewicht/Wdh. (weight und reps sind 0)
+//     sets: [ { weight, reps, done, targetWeight, targetReps, seconds?, targetSeconds? } ]
 //   } ],
 //   restEndsAt (optional)             // Ende der laufenden Pause als Uhrzeit (ISO) – läuft auch bei geschlossener App weiter
+//   countdown (optional)              // laufender Countdown einer Zeit-Übung { entryId, set (Index), endsAt (ISO) }
 // }
 //
 // Es gibt immer höchstens ein aktives Training. Es wird bei jeder Änderung gespeichert.
@@ -54,9 +57,16 @@ function localDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Satz im Training aus einem Sollwert (Plan) oder ohne Sollwert (target = false). */
+export function workoutSet(s, target = true) {
+  const set = { weight: s.weight, reps: s.reps, done: false, targetWeight: target ? s.weight : null, targetReps: target ? s.reps : null };
+  if (s.seconds) { set.seconds = s.seconds; set.targetSeconds = target ? s.seconds : null; }
+  return set;
+}
+
 export function newEntry(exercise, planItem = null) {
   const sets = planItem && planItem.sets.length
-    ? planItem.sets.map(s => ({ weight: s.weight, reps: s.reps, done: false, targetWeight: s.weight, targetReps: s.reps }))
+    ? planItem.sets.map(s => workoutSet(s))
     : [{ weight: 0, reps: 10, done: false, targetWeight: null, targetReps: null }];
   return {
     id: uid('we_'),
@@ -66,6 +76,7 @@ export function newEntry(exercise, planItem = null) {
     sets,
     repMin: planItem ? planItem.repMin || null : null,
     repMax: planItem ? planItem.repMax || null : null,
+    ...(planItem && planItem.timed ? { timed: true } : {}),
   };
 }
 
@@ -79,6 +90,7 @@ export async function startWorkout(plan, exById) {
     status: 'active',
     planId: plan.id,
     planName: plan.name,
+    ...(plan.mobility ? { mobility: true } : {}),
     date: localDate(),
     startedAt: t,
     finishedAt: null,
@@ -137,7 +149,7 @@ export async function finishWorkout(workout) {
     tx.onabort = () => reject(tx.error);
   });
   const t = now();
-  const finished = { ...workout, status: 'finished', finishedAt: t, updatedAt: t, restEndsAt: null };
+  const finished = { ...workout, status: 'finished', finishedAt: t, updatedAt: t, restEndsAt: null, countdown: null };
   tx.objectStore('workouts').put(finished);
 
   let planUpdated = false;
@@ -147,10 +159,15 @@ export async function finishWorkout(workout) {
     const byItem = new Map(workout.entries.filter(e => e.planItemId).map(e => [e.planItemId, e]));
     const items = plan.items.map(item => {
       const entry = byItem.get(item.id);
-      if (!entry) return item;
+      if (!entry || !!entry.timed !== !!item.timed) return item; // Art im Plan inzwischen umgestellt
       const sets = item.sets.map((s, i) => {
         const actual = entry.sets[i];
         if (!actual || !actual.done) return s;
+        if (item.timed) {
+          if (actual.seconds === s.seconds) return s;
+          planUpdated = true;
+          return { ...s, seconds: actual.seconds };
+        }
         if (actual.weight !== s.weight || actual.reps !== s.reps) planUpdated = true;
         return { weight: actual.weight, reps: actual.reps };
       });

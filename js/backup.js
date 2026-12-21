@@ -1,6 +1,6 @@
 // Export, Import und Backup-Erinnerung.
 
-import { exportAll, importAll, getMeta, setMeta, now, toRangeValue } from './db.js';
+import { exportAll, importAll, getMeta, setMeta, now, toRangeValue, cleanPlanSet } from './db.js';
 import { APP_VERSION } from './core.js';
 
 export const BACKUP_FORMAT = 'stark-backup';
@@ -134,17 +134,20 @@ export function validateBackup(raw) {
         if (!isObj(s) || !isNum(s.weight) || !isNum(s.reps) || s.weight < 0 || s.reps < 0) {
           throw new Error(`Plan „${p.name}“ enthält einen ungültigen Satz.`);
         }
-        return { weight: s.weight, reps: Math.round(s.reps) };
+        if (it.timed === true && !(isNum(s.seconds) && s.seconds > 0)) throw new Error(`Plan „${p.name}“ enthält einen ungültigen Satz.`);
+        return cleanPlanSet(s, it.timed === true);
       });
       items.push({
         id: isStr(it.id) && it.id ? it.id : `pi_${Math.random().toString(36).slice(2, 14)}`, exerciseId: it.exerciseId, sets,
-        repMin: toRangeValue(it.repMin), repMax: toRangeValue(it.repMax),
+        repMin: it.timed === true ? null : toRangeValue(it.repMin), repMax: it.timed === true ? null : toRangeValue(it.repMax),
+        ...(it.timed === true ? { timed: true } : {}),
       });
     }
     return {
       id: p.id, name: p.name, items,
       ...(isNum(p.order) ? { order: p.order } : {}),
       ...(p.hidden === true ? { hidden: true } : {}),
+      ...(p.mobility === true ? { mobility: true } : {}),
       createdAt: isStr(p.createdAt) ? p.createdAt : t, updatedAt: isStr(p.updatedAt) ? p.updatedAt : t,
     };
   });
@@ -195,6 +198,7 @@ function cleanWorkout(w) {
         weight: st.weight, reps: Math.round(st.reps), done: st.done === true,
         targetWeight: isNum(st.targetWeight) ? st.targetWeight : null,
         targetReps: isNum(st.targetReps) ? st.targetReps : null,
+        ...(isNum(st.seconds) && st.seconds > 0 ? { seconds: Math.round(st.seconds), targetSeconds: isNum(st.targetSeconds) ? st.targetSeconds : null } : {}),
       });
     }
     entries.push({
@@ -211,6 +215,7 @@ function cleanWorkout(w) {
     planName: isStr(w.planName) ? w.planName : 'Training',
     finishedAt: isTime(w.finishedAt) ? w.finishedAt : w.startedAt,
     restEndsAt: null,
+    countdown: null,
     entries,
   };
 }

@@ -907,6 +907,100 @@ async function touchDrag(page, client, fromSel, toY) {
         !assets.some(a => a.includes('512')) && !missing.length && pngKb < 120 && totalKb < 400, `Cache ${totalKb} KB, Icons ${pngKb} KB${missing.length ? ', fehlt: ' + missing.join(', ') : ''}`);
     }
 
+    // ---------- 1.7.0: Aufwärmen/Dehnen (zählt nicht zum Wochenziel), Zeit-Übungen mit Countdown ----------
+    {
+      const ctx4 = await browser.newContext({ ...device });
+      ctx4.on('request', r => { if (r.method() !== 'GET' || !r.url().startsWith(BASE)) outgoing.push(`${r.method()} ${r.url()}`); });
+      const p7 = await ctx4.newPage();
+      p7.on('pageerror', e => errors.push('[ctx4] ' + e.message));
+      await p7.goto(BASE);
+      await p7.waitForSelector('.hero-dumbbell');
+      const planId = await p7.evaluate(async () => {
+        const db = await import('./js/db.js');
+        const a = await db.saveExercise({ name: 'Testdehnung', notes: '' });
+        const b = await db.saveExercise({ name: 'Testkreisen', notes: '' });
+        const plan = await db.savePlan({ name: 'Testroutine', items: [db.newPlanItem(a.id, [{ weight: 0, reps: 10 }, { weight: 0, reps: 10 }]), db.newPlanItem(b.id, [{ weight: 0, reps: 10 }])] });
+        return plan.id;
+      });
+      await p7.goto(BASE + '#/plaene/' + planId);
+      await p7.waitForSelector('[data-mobility-toggle]');
+      await p7.check('[data-mobility-toggle]');
+      await p7.waitForSelector('.toast');
+      const item0 = p7.locator('#plan-items > .plan-item').first();
+      await item0.locator('[data-timed-toggle]').check();
+      await p7.waitForTimeout(100);
+      const timedUi = await p7.locator('#plan-items > .plan-item').first().evaluate(el =>
+        el.querySelector('.set-head').textContent.includes('Dauer') && el.querySelector('.rep-range').hidden &&
+        !el.querySelector('[data-field=weight]') && el.querySelector('[data-field=seconds]').value === '30');
+      await p7.locator('#plan-items > .plan-item').first().locator('[data-action=seconds-plus]').first().click();
+      const plus = await p7.locator('#plan-items > .plan-item').first().locator('[data-field=seconds]').first().inputValue();
+      await p7.locator('#plan-items > .plan-item').first().locator('[data-field=seconds]').first().fill('2');
+      await p7.waitForTimeout(800);
+      const pl = await idb(p7, async (all, put, id) => (await all('plans')).find(p => p.id === id), planId);
+      check('Plan: Schalter „Zählt nicht zum Wochenziel“ gespeichert', pl.mobility === true);
+      check('Plan: Übung auf Zeit umstellbar (Dauer statt Gewicht/Wdh., 5-Sek.-Schritte)', timedUi && plus === '35' && pl.items[0].timed === true &&
+        pl.items[0].sets[0].seconds === 2 && pl.items[0].sets[1].seconds === 30 && pl.items[0].sets[0].reps === 0 && !pl.items[1].timed, JSON.stringify(pl.items[0]));
+      await p7.goto(BASE + '#/plaene');
+      await p7.waitForSelector('#plan-list');
+      check('Planliste zeigt „Mobilität“', (await p7.textContent('#plan-list')).includes('Mobilität'));
+
+      // Training: Countdown startet per Knopf, Ende = Haken, nächster Satz startet nicht von selbst
+      await p7.click('#plan-list [data-action=play]');
+      await p7.waitForSelector('#workout-entries');
+      const wItem = p7.locator('#workout-entries > .plan-item').first();
+      check('Training: Zeit-Übung mit Start-Knopf statt Gewicht/Wdh.', (await wItem.locator('[data-action=countdown]').count()) === 2 && !(await wItem.locator('[data-field=weight]').count()));
+      await wItem.locator('[data-action=countdown]').first().click();
+      const cdRunning = await p7.isVisible('[data-countdown]') && /Satz 1: 0:0[12]$/.test((await p7.textContent('[data-countdown-text]')).trim()) &&
+        await wItem.locator('.countdown-btn.running').count() === 1;
+      const cdSaved = await idb(p7, async (all) => (await all('workouts')).find(w => w.status === 'active'));
+      check('Countdown läuft (Leiste oben, Endzeit gespeichert)', cdRunning && cdSaved.countdown && cdSaved.countdown.set === 0 && cdSaved.mobility === true, JSON.stringify(cdSaved.countdown));
+      await p7.waitForTimeout(3500);
+      const afterCd = await idb(p7, async (all) => (await all('workouts')).find(w => w.status === 'active'));
+      check('Countdown-Ende: Satz abgehakt, kein Pausentimer, nächster Satz startet nicht automatisch',
+        afterCd.entries[0].sets[0].done && !afterCd.entries[0].sets[1].done && !afterCd.countdown && !afterCd.restEndsAt &&
+        await p7.isHidden('[data-countdown]') && await p7.isHidden('[data-rest]') && !(await p7.locator('.countdown-btn.running').count()));
+      await wItem.locator('[data-action=countdown]').nth(1).click();
+      await wItem.locator('[data-action=countdown]').nth(1).click();
+      check('Countdown per Knopf stoppbar', await p7.isHidden('[data-countdown]') && !(await idb(p7, async (all) => (await all('workouts')).find(w => w.status === 'active').entries[0].sets[1].done)));
+      await p7.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-collapse]').click();
+      await p7.locator('#workout-entries > .plan-item').nth(1).locator('[data-action=toggle-done]').first().click();
+      check('Zeit-Übung: kein Pausentimer, normale Übung schon', await p7.isVisible('[data-rest]'));
+      await p7.click('[data-action=finish]');
+      await p7.click('.dialog button:has-text("Training beenden")');
+      await p7.waitForSelector('.dialog:has-text("Training beendet")');
+      await p7.click('.dialog button:has-text("Zum Verlauf")');
+      await p7.waitForSelector('.history-set');
+      const detail = await p7.textContent('#view');
+      check('Verlauf-Detail: Dauer statt Gewicht, Kennzeichnung Mobilität', detail.includes('2 Sek.') && detail.includes('Soll 2 Sek.') && detail.includes('Mobilität'), detail.replace(/\s+/g, ' ').slice(0, 200));
+      await p7.goto(BASE + '#/verlauf');
+      await p7.waitForSelector('#history-list');
+      check('Verlauf: Mobilität grau und separat gezählt', await p7.$eval('#history-list .history-item', el => el.classList.contains('mobility') &&
+        getComputedStyle(el.querySelector('.history-card')).backgroundColor === 'rgb(242, 242, 244)') &&
+        (await p7.textContent('[data-history-total]')).includes('0 Trainings · 1 × Mobilität'), await p7.textContent('[data-history-total]'));
+      await p7.goto(BASE + '#/start');
+      await p7.waitForSelector('[data-week-goal]');
+      check('Start: Mobilität zählt nicht zum Wochenziel und nicht als letztes Training', (await p7.textContent('[data-week-goal]')).includes('0 von') &&
+        (await p7.textContent('[data-last-workout]')).includes('Noch kein Training'));
+      const rt = await p7.evaluate(async () => {
+        const { exportAll } = await import('./js/db.js');
+        const { validateBackup } = await import('./js/backup.js');
+        const data = await exportAll();
+        const { data: d } = validateBackup({ format: 'stark-backup', formatVersion: 1, data: data });
+        const w = d.workouts[0];
+        return d.plans[0].mobility === true && d.plans[0].items[0].timed === true && d.plans[0].items[0].sets[0].seconds === 2 &&
+          w.mobility === true && w.entries[0].timed === true && w.entries[0].sets[0].seconds === 2 && w.entries[0].sets[0].targetSeconds === 2;
+      });
+      check('Backup behält Mobilität, Zeit-Übungen und Dauer', rt);
+      await p7.goto(BASE + '#/plaene/' + planId);
+      await p7.waitForSelector('[data-mobility-toggle]');
+      await p7.uncheck('[data-mobility-toggle]');
+      await p7.waitForSelector('.toast');
+      await p7.goto(BASE + '#/start');
+      await p7.waitForSelector('[data-week-goal]');
+      check('Schalter aus: bisherige Trainings des Plans zählen wieder', (await p7.textContent('[data-week-goal]')).includes('1 von'));
+      await ctx4.close();
+    }
+
     // ---------- Backup-Erinnerung ----------
     await idb(page, async (all, put) => put('meta', { key: 'lastBackupAt', value: new Date(Date.now() - 5.9 * 86400000).toISOString() }));
     await page.goto(BASE + '#/start');

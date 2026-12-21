@@ -2,10 +2,10 @@
 
 import { setContext, setTitle, navigate, onSecond, isDebug, rerender, flushAll } from '../core.js';
 import { listExercises, get } from '../db.js';
-import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, formatKg, plural, repRangeHint, formatRepRange, formatRepNumbers } from '../ui.js';
+import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, formatKg, formatSeconds, plural, repRangeHint, formatRepRange, formatRepNumbers } from '../ui.js';
 import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
-import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
+import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, workoutSet, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
 import { refreshRecords } from '../records.js';
 
 
@@ -16,7 +16,7 @@ const anyDone = (entry) => entry.sets.some(s => s.done);
 const allDone = (entry) => entry.sets.length > 0 && entry.sets.every(s => s.done);
 
 // Abgehakte Sätze bekommen keinen Hinweis mehr (Gewicht erhöhen/reduzieren gilt erst fürs nächste Mal).
-const setHint = (set, entry) => (set.done ? '' : repRangeHint(set.reps, entry.repMin, entry.repMax));
+const setHint = (set, entry) => (set.done || entry.timed ? '' : repRangeHint(set.reps, entry.repMin, entry.repMax));
 
 function hintHtml(set, entry) {
   const hint = setHint(set, entry);
@@ -61,7 +61,9 @@ export async function renderWorkout(page) {
     || planLast.get(entry.exerciseId) || lastSets.get(entry.exerciseId) || [];
   const lastHtml = (entry, i) => {
     const s = lastFor(entry)[i];
-    return s && s.done ? `<div class="set-last" data-last>Letztes Mal ${esc(formatKg(s.weight))} kg × ${esc(s.reps)}</div>` : '';
+    if (!s || !s.done) return '';
+    const val = entry.timed ? (s.seconds ? formatSeconds(s.seconds) : '') : `${formatKg(s.weight)} kg × ${s.reps}`;
+    return val ? `<div class="set-last" data-last>Letztes Mal ${esc(val)}</div>` : '';
   };
 
   // Wiederholungsbereich aus dem Plan nachtragen (z. B. für Trainings, die vor dem Eintragen gestartet wurden)
@@ -114,6 +116,10 @@ export async function renderWorkout(page) {
           <button type="button" class="btn ghost rest-adjust" data-action="rest-plus" aria-label="Pause um 15 Sekunden verlängern">+15</button>
         </div>
       </div>
+      <div class="rest-bar countdown-bar" data-countdown hidden role="timer" aria-live="off">
+        <span class="rest-text" data-countdown-text></span>
+        <button type="button" class="btn ghost rest-skip" data-action="stop-countdown">Stopp</button>
+      </div>
     </div>`);
   page.appendChild(head);
   const timerEl = head.querySelector('[data-timer]');
@@ -123,7 +129,8 @@ export async function renderWorkout(page) {
   const restEl = head.querySelector('[data-rest]');
   const restText = head.querySelector('[data-rest-text]');
   let audio = null;      // AudioContext, erst nach einem Tippen erlaubt (iOS)
-  let wakeLock = null;   // Bildschirm während der Pause anlassen
+  let wakeLock = null;   // Bildschirm während Pause und Countdown anlassen
+  let restAwake = false, countdownAwake = false;
   let alerted = restRemaining(workout) !== null && restRemaining(workout) <= 0; // schon vorbei beim Öffnen: kein Ton
 
   const unlockAudio = () => {
@@ -147,6 +154,7 @@ export async function renderWorkout(page) {
       osc.stop(t0 + i * 0.3 + 0.2);
     }
   };
+  const syncAwake = () => keepAwake(restAwake || countdownAwake);
   const keepAwake = async (on) => {
     try {
       if (on && !wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
@@ -166,20 +174,22 @@ export async function renderWorkout(page) {
       // keine Pause oder seit über einer Minute vorbei: ausblenden
       if (workout.restEndsAt && left !== null) { workout.restEndsAt = null; scheduleSave(); }
       restEl.hidden = true;
-      keepAwake(false);
+      restAwake = false;
+      syncAwake();
       return;
     }
     restEl.hidden = false;
     if (left > 0) {
       restEl.classList.remove('rest-over');
       restText.textContent = `Pause ${formatDuration(left + 999)}`;
-      keepAwake(true);
+      restAwake = true;
     } else {
       restEl.classList.add('rest-over');
       restText.textContent = 'Pause vorbei – nächster Satz!';
       if (!alerted) { alerted = true; beep(); }
-      keepAwake(false);
+      restAwake = false;
     }
+    syncAwake();
   }
   function startRest() {
     if (!restSeconds || countDone(workout) === countSets(workout)) return;
@@ -207,9 +217,86 @@ export async function renderWorkout(page) {
   head.querySelector('[data-action="rest-plus"]').addEventListener('click', () => { unlockAudio(); adjustRest(15); });
   updateRest();
 
+  // ---------- Countdown für Zeit-Übungen (feste Endzeit im Training gespeichert) ----------
+  // Am Ende: Ton und Satz abhaken. Der nächste Satz startet nicht von selbst.
+  const cdEl = head.querySelector('[data-countdown]');
+  const cdText = head.querySelector('[data-countdown-text]');
+  let cdBtn = null; // Knopf des laufenden Satzes
+  const countdownTarget = () => {
+    const cd = workout.countdown;
+    const entry = cd && workout.entries.find(e => e.id === cd.entryId);
+    const set = entry && entry.sets[cd.set];
+    return set ? { cd, entry, set } : null;
+  };
+  const countdownButton = (cd) => listEl.querySelector(`[data-entry-id="${CSS.escape(cd.entryId)}"] [data-set-index="${cd.set}"] [data-action="countdown"]`);
+  function resetCountdownButton() {
+    if (!cdBtn) return;
+    cdBtn.classList.remove('running');
+    cdBtn.innerHTML = icons.play;
+    cdBtn.setAttribute('aria-label', cdBtn.getAttribute('aria-label').replace('stoppen', 'starten'));
+    cdBtn = null;
+  }
+  function updateCountdown() {
+    const t = countdownTarget();
+    if (!t) {
+      if (workout.countdown) { workout.countdown = null; scheduleSave(0); }
+      resetCountdownButton();
+      cdEl.hidden = true;
+      countdownAwake = false;
+      syncAwake();
+      return;
+    }
+    const left = Date.parse(t.cd.endsAt) - Date.now();
+    if (left <= 0) { finishCountdown(t, left > -5000); return; }
+    const time = formatDuration(left + 999);
+    cdEl.hidden = false;
+    cdText.textContent = `${t.entry.exerciseName} · Satz ${t.cd.set + 1}: ${time}`;
+    const btn = countdownButton(t.cd);
+    if (btn !== cdBtn) {
+      resetCountdownButton();
+      cdBtn = btn;
+      if (btn) {
+        btn.classList.add('running');
+        btn.setAttribute('aria-label', btn.getAttribute('aria-label').replace('starten', 'stoppen'));
+      }
+    }
+    if (cdBtn) cdBtn.textContent = time;
+    countdownAwake = true;
+    syncAwake();
+  }
+  function stopCountdown() {
+    workout.countdown = null;
+    updateCountdown();
+  }
+  // Zeit um: Ton (nur wenn gerade eben abgelaufen) und Satz abhaken – ohne Pausentimer
+  function finishCountdown({ entry, set, cd }, sound) {
+    workout.countdown = null;
+    if (sound) beep();
+    if (!set.done) {
+      set.done = true;
+      const li = listEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
+      const row = li && li.querySelector(`[data-set-index="${cd.set}"]`);
+      if (row) markDone(li, entry, row, set);
+    }
+    updateCountdown();
+    scheduleSave(0);
+  }
+  function startCountdown(entry, index) {
+    const set = entry.sets[index];
+    if (!set || !(set.seconds > 0)) return;
+    unlockAudio();
+    if (workout.restEndsAt) stopRest();
+    resetCountdownButton();
+    workout.countdown = { entryId: entry.id, set: index, endsAt: new Date(Date.now() + set.seconds * 1000).toISOString() };
+    updateCountdown();
+    scheduleSave(0);
+  }
+  head.querySelector('[data-action="stop-countdown"]').addEventListener('click', () => { stopCountdown(); scheduleSave(0); });
+
   const stopTick = onSecond(() => {
     timerEl.textContent = formatDuration(elapsed(workout));
     if (workout.restEndsAt) updateRest();
+    if (workout.countdown) updateCountdown();
   });
   function updateProgress() {
     const done = countDone(workout), total = countSets(workout);
@@ -234,7 +321,8 @@ export async function renderWorkout(page) {
     </div>`));
 
   function entryHtml(entry) {
-    const rows = entry.sets.map((s, i) => setRowHtml(s, i, { workout: true, after: hintHtml(s, entry) + lastHtml(entry, i) })).join('');
+    const timed = !!entry.timed;
+    const rows = entry.sets.map((s, i) => setRowHtml(s, i, { workout: true, timed, after: hintHtml(s, entry) + lastHtml(entry, i) })).join('');
     const range = formatRepRange(entry.repMin, entry.repMax);
     const ex = exById.get(entry.exerciseId);
     return `
@@ -255,10 +343,10 @@ export async function renderWorkout(page) {
         </div>
         ${ex ? notesBoxHtml(ex.id, ex.notes) : ''}
         <div class="plan-item-body">
-          ${range || free ? '' : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>'}
+          ${range || free || timed ? '' : '<div class="body-range muted small">Kein Wdh.-Bereich – im Plan eintragen</div>'}
           ${setsCountHtml(entry.sets.length, formatRepNumbers(entry.repMin, entry.repMax))}
           <div class="sets-table">
-            ${setHeadHtml(true)}
+            ${setHeadHtml(true, timed)}
             ${rows}
           </div>
         </div>
@@ -276,6 +364,7 @@ export async function renderWorkout(page) {
   const rerenderEntry = (entry) => {
     const old = listEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`);
     if (old) old.replaceWith(html(entryHtml(entry)));
+    if (workout.countdown && workout.countdown.entryId === entry.id) { cdBtn = null; updateCountdown(); }
   };
   const findEntry = (el) => {
     const li = el.closest('[data-entry-id]');
@@ -331,14 +420,22 @@ export async function renderWorkout(page) {
       const { row, set } = setOf(entry, btn);
       if (!set) return;
       set.done = !set.done;
-      if (set.done) { unlockAudio(); startRest(); }
-      row.classList.toggle('done', set.done);
-      btn.setAttribute('aria-pressed', String(set.done));
-      updateHint(row, set, entry);
-      updateSummary(li, entry);
-      updateDoneState(li, entry);
-      if (set.done && allDone(entry)) advanceFrom(entry);
+      // Von Hand abgehakt: laufenden Countdown dieses Satzes beenden. Zeit-Übungen ohne Pause.
+      const cd = workout.countdown;
+      if (cd && cd.entryId === entry.id && cd.set === Number(row.dataset.setIndex)) stopCountdown();
+      if (set.done && !entry.timed) { unlockAudio(); startRest(); }
+      markDone(li, entry, row, set);
       scheduleSave(0);
+      return;
+    }
+    if (action === 'countdown') {
+      const { row, set } = setOf(entry, btn);
+      if (!set) return;
+      const index = Number(row.dataset.setIndex);
+      const cd = workout.countdown;
+      if (cd && cd.entryId === entry.id && cd.set === index) { stopCountdown(); scheduleSave(0); return; }
+      if (set.done) { set.done = false; markDone(li, entry, row, set); } // nochmal: Haken zurücknehmen
+      startCountdown(entry, index);
       return;
     }
     if (action === 'remove-entry') {
@@ -363,6 +460,18 @@ export async function renderWorkout(page) {
     }
   });
 
+  /** Haken-Zustand eines Satzes anzeigen (abgehakt oder nicht); fertige Übung zuklappen. */
+  function markDone(li, entry, row, set) {
+    row.classList.toggle('done', set.done);
+    const check = row.querySelector('[data-action="toggle-done"]');
+    check.setAttribute('aria-pressed', String(set.done));
+    check.setAttribute('aria-label', `Satz ${Number(row.dataset.setIndex) + 1} ${set.done ? 'nicht mehr ' : ''}abhaken`);
+    updateHint(row, set, entry);
+    updateSummary(li, entry);
+    updateDoneState(li, entry);
+    if (set.done && allDone(entry)) advanceFrom(entry);
+  }
+
   // Hinweis „Gewicht erhöhen/reduzieren“, wenn die Wiederholungen außerhalb des Bereichs liegen
   function updateHint(row, set, entry) {
     const el = row && row.querySelector('[data-hint]');
@@ -375,7 +484,7 @@ export async function renderWorkout(page) {
   // Gewicht, Wiederholungen und Anzahl der Sätze (gemeinsam mit dem Planeditor)
   bindSetEditor(listEl, {
     find: findEntry,
-    newSet: (last) => ({ weight: last.weight, reps: last.reps, done: false, targetWeight: null, targetReps: null }),
+    newSet: (last) => workoutSet(last, false),
     // Abgehakte Sätze lassen sich nur im Debug-Modus entfernen
     canRemoveSet: (entry) => (!entry.sets[entry.sets.length - 1].done || isDebug()
       ? true : 'Abgehakte Sätze lassen sich nur im Debug-Modus entfernen'),
@@ -397,7 +506,10 @@ export async function renderWorkout(page) {
       const entry = newEntry(ex);
       // Freies Training: Werte vom letzten Mal vorausfüllen (nur erledigte Sätze)
       const last = free ? (lastSets.get(ex.id) || []).filter(s => s.done) : [];
-      if (last.length) entry.sets = last.map(s => ({ weight: s.weight, reps: s.reps, done: false, targetWeight: null, targetReps: null }));
+      if (last.length) {
+        entry.sets = last.map(s => workoutSet(s, false));
+        if (last[0].seconds) entry.timed = true; // Zeit-Übung bleibt Zeit-Übung
+      }
       workout.entries.push(entry);
       renderEntries();
       scheduleSave(0);
@@ -470,12 +582,14 @@ export async function renderWorkout(page) {
   }
 
   const unbindNotes = bindNotesEditing(listEl, exById);
+  updateCountdown(); // läuft ein Countdown (auch nach dem Schließen der App), weiterzählen
   // Freies Training ohne Übungen: Auswahl gleich öffnen
   if (free && !workout.entries.length) addBtn.click();
 
   return async () => {
     stopTick();
     keepAwake(false);
+    resetCountdownButton();
     if (audio) audio.close().catch(() => {});
     unsortable();
     await unbindNotes();
