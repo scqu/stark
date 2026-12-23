@@ -215,7 +215,25 @@ async function touchDrag(page, client, fromSel, toY) {
     const pNotesShown = await pNotes.isVisible() && (await pNotes.inputValue()) === 'Schulterblätter zusammen';
     await pNotes.fill('Zeile 1\nZeile 2\nZeile 3\nZeile 4\nZeile 5\nZeile 6\nZeile 7');
     check('Notizfeld wächst mit dem Text (alles sichtbar)', await pNotes.evaluate(el => el.scrollHeight <= el.clientHeight + 2 && el.clientHeight > 120));
+    // Links in Notizen: antippbar, in der Home-Bildschirm-App über x-safari-https im normalen Safari
+    const linkBox = firstItem.locator('[data-note-links]');
+    const hrefs = () => linkBox.locator('a').evaluateAll(as => as.map(a => [a.getAttribute('href'), a.target].join('|')).join(' '));
+    const linkNote = 'Video: https://example.com/a?b=1&c=2. (www.example.com/x_(y)) https://example.com/a?b=1&c=2 http://example.com/alt <b>';
+    await pNotes.fill(linkNote);
+    const inBrowser = await hrefs();
+    check('Notizen: Links antippbar (Satzzeichen, Klammern, Doppelte)', inBrowser === 'https://example.com/a?b=1&c=2|_blank https://www.example.com/x_(y)|_blank http://example.com/alt|_blank', inBrowser);
+    check('Notizen: Links groß genug zum Antippen', (await linkBox.locator('a').first().boundingBox()).height >= 44);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true });
+    });
+    await pNotes.fill(linkNote + ' ');
+    const inApp = await hrefs();
+    check('Notizen: Home-Bildschirm-App öffnet https-Links in Safari', inApp === 'x-safari-https://example.com/a?b=1&c=2| x-safari-https://www.example.com/x_(y)| http://example.com/alt|_blank', inApp);
+    await page.evaluate(() => { delete navigator.standalone; delete navigator.maxTouchPoints; });
+    if (process.env.SHOT) await firstItem.screenshot({ path: process.env.SHOT });
     await pNotes.fill('Schulterblätter zusammen, Brust raus');
+    check('Notizen ohne Link zeigen keine Linkzeile', (await linkBox.locator('a').count()) === 0);
     await page.waitForTimeout(900);
     const exAfterPlan = await idb(page, async (all) => (await all('exercises')).find(e => e.name === 'Bankdrücken'));
     check('Plan: Notizen einblendbar und bearbeitbar', pNotesHidden && pNotesShown && exAfterPlan.notes === 'Schulterblätter zusammen, Brust raus', exAfterPlan.notes);
