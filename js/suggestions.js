@@ -71,6 +71,8 @@ export function buildPrompt(openSuggestions) {
   lines.push('');
   lines.push(`Bitte setze die folgenden ${list.length === 1 ? 'Änderung' : list.length + ' Änderungen'} um. Ich habe sie direkt in der App erfasst; der Kontext zeigt, auf welchem Bildschirm ich war. Namen meiner Übungen und Pläne sind bewusst durch „…“ ersetzt, sie bleiben privat auf meinem iPhone.`);
   lines.push('');
+  lines.push('Wenn ein Vorschlag unklar ist oder sich verschieden verstehen lässt, frage bei mir nach, bevor du ihn umsetzt. Rate nicht. Eindeutige Vorschläge kannst du schon umsetzen.');
+  lines.push('');
   list.forEach((s, i) => {
     lines.push(`${i + 1}. ID: ${s.id}`);
     lines.push(`   Erfasst: ${formatDate(s.createdAt)}`);
