@@ -14,6 +14,9 @@ const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.don
 
 const anyDone = (entry) => entry.sets.some(s => s.done);
 const allDone = (entry) => entry.sets.length > 0 && entry.sets.every(s => s.done);
+// Fertige Übungen zuerst, sonst Reihenfolge beibehalten: Eine gerade fertige Übung landet
+// hinter den bereits fertigen, also in der Reihenfolge, in der sie erledigt wurden.
+const doneFirst = (entries) => [...entries.filter(allDone), ...entries.filter(e => !allDone(e))];
 
 // Abgehakte Sätze bekommen keinen Hinweis mehr (Gewicht erhöhen/reduzieren gilt erst fürs nächste Mal).
 const setHint = (set, entry) => (set.done || entry.timed ? '' : repRangeHint(set.reps, entry.repMin, entry.repMax));
@@ -42,6 +45,7 @@ export async function renderWorkout(page) {
     return;
   }
   const exById = new Map(exercises.map(e => [e.id, e]));
+  workout.entries = doneFirst(workout.entries); // auch für Trainings, die vor diesem Update gestartet wurden
 
   // Werte vom letzten Mal (für „Letztes Mal“ unter jedem Satz). Bei einem Plan-Training
   // stammen sie aus dem letzten Training desselben Plans; nur Übungen, die dort noch nie
@@ -334,7 +338,6 @@ export async function renderWorkout(page) {
             <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             <span class="grow">
               <span class="title" style="display:block">${esc(entry.exerciseName)}</span>
-              ${range ? `<span class="range-line" data-range-line>Wdh.-Bereich ${esc(range)}</span>` : ''}
               <span class="sub" style="display:block" data-summary>${esc(entrySummary(entry))}</span>
             </span>
           </button>
@@ -379,6 +382,26 @@ export async function renderWorkout(page) {
     const row = el.closest('[data-set-index]');
     return row && entry ? { row, set: entry.sets[Number(row.dataset.setIndex)] } : {};
   };
+  /** Fertige Übungen nach oben: verschiebt nur Karten, die nicht schon richtig stehen (kein Neuzeichnen). */
+  function sortDone() {
+    const sorted = doneFirst(workout.entries);
+    if (sorted.every((e, i) => e === workout.entries[i])) return false;
+    workout.entries = sorted;
+    const cards = new Map([...listEl.children].map(li => [li.dataset.entryId, li]));
+    sorted.forEach((e, i) => {
+      const li = cards.get(e.id);
+      if (li && listEl.children[i] !== li) listEl.insertBefore(li, listEl.children[i]);
+    });
+    return true;
+  }
+  // Nicht ganz sichtbare Übung direkt unter den fixierten Kopf scrollen (dessen Höhe hängt von der Pause ab)
+  const viewEl = document.getElementById('view');
+  function scrollToEntry(entry) {
+    const card = listEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`)?.getBoundingClientRect();
+    if (!card) return;
+    const top = head.getBoundingClientRect().bottom;
+    if (card.top < top || card.bottom > viewEl.getBoundingClientRect().bottom) viewEl.scrollTop += card.top - top;
+  }
   const updateSummary = (li, entry) => { li.querySelector('[data-summary]').textContent = entrySummary(entry); };
 
   const setCollapsed = (entry, collapsed) => {
@@ -389,15 +412,16 @@ export async function renderWorkout(page) {
     li.querySelector('[data-action="toggle-collapse"]').setAttribute('aria-expanded', String(!collapsed));
   };
 
-  // Übung komplett abgehakt: einklappen und die nächste offene Übung aufklappen.
+  // Übung komplett abgehakt: einklappen, zu den fertigen nach oben und die nächste offene Übung aufklappen.
   function advanceFrom(entry) {
     setCollapsed(entry, true);
     const idx = workout.entries.indexOf(entry);
     const order = [...workout.entries.slice(idx + 1), ...workout.entries.slice(0, idx)];
-    const next = order.find(e => !e.sets.every(x => x.done));
+    const next = order.find(e => !allDone(e));
+    sortDone();
     if (!next) return;
     setCollapsed(next, false);
-    listEl.querySelector(`[data-entry-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' });
+    scrollToEntry(next);
   }
 
   listEl.addEventListener('click', async (e) => {
@@ -470,6 +494,7 @@ export async function renderWorkout(page) {
     updateSummary(li, entry);
     updateDoneState(li, entry);
     if (set.done && allDone(entry)) advanceFrom(entry);
+    else if (sortDone()) scrollToEntry(entry); // Haken zurückgenommen: wieder zu den offenen
   }
 
   // Hinweis „Gewicht erhöhen/reduzieren“, wenn die Wiederholungen außerhalb des Bereichs liegen
@@ -489,13 +514,16 @@ export async function renderWorkout(page) {
     canRemoveSet: (entry) => (!entry.sets[entry.sets.length - 1].done || isDebug()
       ? true : 'Abgehakte Sätze lassen sich nur im Debug-Modus entfernen'),
     onValue: (li, entry, row, set, field) => { if (field === 'reps') updateHint(row, set, entry); },
-    onSets: (li, entry) => rerenderEntry(entry),
+    onSets: (li, entry) => {
+      rerenderEntry(entry);
+      if (sortDone()) scrollToEntry(entry); // durch den neuen oder entfernten Satz offen bzw. fertig
+    },
     save: scheduleSave,
   });
 
   const unsortable = bindReorder(listEl, page.querySelector('[data-action="toggle-reorder"]'), {
     itemSelector: '.plan-item',
-    onOrder: (order) => { workout.entries = reorderById(workout.entries, order); scheduleSave(0); },
+    onOrder: (order) => { workout.entries = reorderById(workout.entries, order); sortDone(); scheduleSave(0); },
   });
 
   // ---------- Übung hinzufügen ----------

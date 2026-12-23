@@ -249,6 +249,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.click('[data-action=copy-prompt]');
     await page.waitForTimeout(300);
     const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    check('Prompt bittet bei Unklarheiten um Rückfrage', prompt.includes('frage bei mir nach'));
     check('„Prompt kopieren“ enthält offene Vorschläge + Anweisungen',
       prompt.includes(sugg.id) && prompt.includes('Pausentimer') && prompt.includes('suggestions-done.json') && prompt.includes('App-Version'));
     // Vorschlag bearbeiten
@@ -485,7 +486,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await e1.nth(1).locator('[data-action=toggle-done]').click();
     await e1.nth(2).locator('[data-action=reps-plus]').click();
     check('Plus/Minus bei Wiederholungen im Training', (await e1.nth(2).locator('[data-field=reps]').inputValue()) === '11');
-    check('Training zeigt den Wiederholungsbereich', (await page.locator('#workout-entries > .plan-item').first().locator('[data-range-line]').textContent()).includes('9–12'));
+    check('Training: kein Wiederholungsbereich unter dem Übungstitel', !(await firstEntry.locator('.plan-item-head').textContent()).includes('9–12'));
     const wGrips = await page.$$eval('#workout-entries .drag-handle', els => els.every(el => getComputedStyle(el).display === 'none'));
     await page.click('#workout-entries ~ .stack [data-action=toggle-reorder]');
     const colBefore = await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed'));
@@ -524,10 +525,10 @@ async function touchDrag(page, client, fromSel, toY) {
     // Erste Übung einklappen, dann Seitheben komplett abhaken: Seitheben klappt zu, nächste offene Übung auf
     await page.locator('#workout-entries > .plan-item').nth(0).locator('[data-action=toggle-collapse]').click();
     await page.locator('#workout-entries > .plan-item').nth(2).locator('[data-action=toggle-done]').first().click();
-    check('Fertige Übung klappt zu, nächste offene klappt auf', await page.$$eval('#workout-entries > .plan-item', els =>
-      els[2].classList.contains('collapsed') && !els[0].classList.contains('collapsed') && els[1].classList.contains('collapsed')));
+    check('Fertige Übung rückt nach oben und klappt zu, nächste offene klappt auf', await page.$$eval('#workout-entries > .plan-item', els =>
+      els[0].textContent.includes('Seitheben') && els[0].classList.contains('collapsed') && !els[1].classList.contains('collapsed') && els[2].classList.contains('collapsed')));
     check('Fertige Übung hellgrau', await page.$$eval('#workout-entries > .plan-item', els =>
-      els[2].classList.contains('all-done') && !els[0].classList.contains('all-done') && getComputedStyle(els[2]).backgroundColor === 'rgb(230, 230, 234)' && getComputedStyle(els[2].querySelector('.plan-item-head')).opacity === '0.45'));
+      els[0].classList.contains('all-done') && !els[1].classList.contains('all-done') && getComputedStyle(els[0]).backgroundColor === 'rgb(230, 230, 234)' && getComputedStyle(els[0].querySelector('.plan-item-head')).opacity === '0.45'));
     await page.waitForTimeout(500);
     check('Stoppuhr läuft', /^\d+:\d\d$/.test((await page.textContent('[data-timer]')).trim()));
 
@@ -570,16 +571,16 @@ async function touchDrag(page, client, fromSel, toY) {
     });
     await page.reload();
     await page.click('#workout-banner');
-    await page.waitForSelector('#workout-entries [data-range-line]');
+    await page.waitForSelector('#workout-entries .sets-range');
     await page.waitForTimeout(2500);
     check('Pause läuft bei geschlossener App weiter und meldet das Ende', (await page.textContent('[data-rest-text]')).includes('vorbei'));
     check('Pause: Überspringen mittig zwischen −15 und +15', await page.$$eval('[data-rest] .rest-actions > button', els => els.map(e => e.dataset.action).join() === 'rest-minus,skip-rest,rest-plus'));
     await page.click('[data-action=skip-rest]');
     check('Pause lässt sich wegklicken', !(await page.isVisible('[data-rest]')));
-    check('Wiederholungsbereich wird aus dem Plan nachgetragen', (await page.textContent('#workout-entries [data-range-line]')).includes('9–12'));
+    check('Wiederholungsbereich wird aus dem Plan nachgetragen', (await page.locator('#workout-entries > .plan-item').nth(1).locator('.sets-range').textContent()).includes('9–12'));
     await page.waitForSelector('#workout-entries');
-    const r1 = page.locator('#workout-entries > .plan-item').first().locator('.set-row');
-    check('Eingeklappter Zustand bleibt nach Neuladen', await page.locator('#workout-entries > .plan-item').nth(1).evaluate(el => el.classList.contains('collapsed')));
+    const r1 = page.locator('#workout-entries > .plan-item').nth(1).locator('.set-row'); // hinter der fertigen Übung
+    check('Eingeklappter Zustand bleibt nach Neuladen', await page.locator('#workout-entries > .plan-item').nth(2).evaluate(el => el.classList.contains('collapsed')));
     check('Training übersteht Neuladen (automatisch gespeichert)',
       (await r1.nth(1).locator('[data-field=weight]').inputValue()) === '65' && (await r1.nth(1).getAttribute('class')).includes('done') && (await page.$$('#workout-entries > .plan-item')).length === 3);
 
@@ -597,7 +598,8 @@ async function touchDrag(page, client, fromSel, toY) {
       ps[0].weight === 62.5 && ps[0].reps === 8 && ps[1].weight === 65 && ps[1].reps === 10 && ps[2].weight === 0 && planAfter.items.length === 2,
       JSON.stringify(ps));
     const wo = (await idb(page, async (all) => all('workouts')))[0];
-    check('Verlauf speichert alte Sollwerte und tatsächliche Werte', wo.status === 'finished' && wo.entries[0].sets[1].targetWeight === 1 && wo.entries[0].sets[1].weight === 65 && wo.entries[0].sets[2].done === false);
+    const woBench = wo.entries.find(e => e.exerciseName === 'Bankdrücken');
+    check('Verlauf speichert alte Sollwerte und tatsächliche Werte', wo.status === 'finished' && woBench.sets[1].targetWeight === 1 && woBench.sets[1].weight === 65 && woBench.sets[2].done === false);
     check('Detail zeigt nicht gemachte Sätze', (await page.textContent('.page')).includes('nicht gemacht'));
     check('Verlauf-Detail: Knopf zum Plan', (await page.getAttribute('[data-action=open-plan]', 'href')) === '#/plaene/' + planAfter.id);
     await page.goto(BASE + '#/verlauf');
@@ -674,7 +676,7 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.click('#plan-list [data-action=play]');
     await page.waitForSelector('#workout-entries [data-last]');
     const lastTxt = await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(1).locator('[data-last]').textContent();
-    check('Training zeigt „Letztes Mal“ unter dem Satz', lastTxt.includes('Letztes Mal 65 kg × 10') && !(await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(2).locator('[data-last]').count()), lastTxt);
+    check('Training zeigt „Letztes Mal“ unter dem Satz', lastTxt.includes('Letztes Mal 65 kg × 10') && await page.$eval('[data-last]', el => getComputedStyle(el).textAlign === 'center') && !(await page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(2).locator('[data-last]').count()), lastTxt);
     const lastRow = page.locator('#workout-entries > .plan-item').first().locator('.set-row').nth(1);
     await lastRow.locator('[data-action=toggle-done]').click();
     const lastHiddenWhenDone = !(await lastRow.locator('[data-last]').isVisible());
@@ -907,6 +909,55 @@ async function touchDrag(page, client, fromSel, toY) {
         !assets.some(a => a.includes('512')) && !missing.length && pngKb < 120 && totalKb < 400, `Cache ${totalKb} KB, Icons ${pngKb} KB${missing.length ? ', fehlt: ' + missing.join(', ') : ''}`);
     }
 
+    // ---------- 1.7.1: Fertige Übungen oben, in der Reihenfolge des Erledigens ----------
+    {
+      const ctx5 = await browser.newContext({ ...device });
+      ctx5.on('request', r => { if (r.method() !== 'GET' || !r.url().startsWith(BASE)) outgoing.push(`${r.method()} ${r.url()}`); });
+      const p8 = await ctx5.newPage();
+      await p8.setViewportSize({ width: 390, height: 520 }); // klein, damit gescrollt werden muss
+      p8.on('pageerror', e => errors.push('[ctx5] ' + e.message));
+      await p8.goto(BASE + '#/start');
+      await p8.waitForSelector('.hero-dumbbell');
+      await idb(p8, async (all, put) => {
+        const t = new Date().toISOString();
+        const set = (done) => ({ weight: 20, reps: 10, done, targetWeight: 20, targetReps: 10 });
+        // C ist schon fertig, steht aber noch unten (Training vor dem Update gestartet)
+        await put('workouts', { id: 'wo_sort', status: 'active', planId: null, planName: 'Testplan', date: '2026-01-05', startedAt: t, finishedAt: null, updatedAt: t,
+          entries: ['A', 'B', 'C', 'D', 'E'].map((n, i) => ({ id: 'we_' + n, planItemId: null, exerciseId: 'ex_' + n, exerciseName: 'Test ' + n, collapsed: i > 0, sets: [set(n === 'C')] })) });
+      });
+      await p8.goto(BASE + '#/training');
+      await p8.waitForSelector('#workout-entries');
+      const order = () => p8.$$eval('#workout-entries > .plan-item', els => els.map(el => el.dataset.entryId.slice(3)).join(''));
+      const savedOrder = async () => {
+        await p8.waitForTimeout(300);
+        return idb(p8, async (all) => (await all('workouts'))[0].entries.map(e => e.id.slice(3)).join(''));
+      };
+      const card = (n) => p8.locator(`[data-entry-id=we_${n}]`);
+      const open = async (n) => { if (await card(n).evaluate(el => el.classList.contains('collapsed'))) await card(n).locator('[data-action=toggle-collapse]').click(); };
+      const tick = async (n) => { await open(n); await card(n).locator('[data-action=toggle-done]').first().click(); };
+      const start = await order();
+      await tick('E');
+      const afterE = await order();
+      await tick('B');
+      const afterB = await order();
+      check('Fertige Übungen oben in der Reihenfolge des Erledigens', start === 'CABDE' && afterE === 'CEABD' && afterB === 'CEBAD' && await savedOrder() === 'CEBAD', `${start} ${afterE} ${afterB}`);
+      const nextVisible = await p8.evaluate(() => {
+        const r = document.querySelector('[data-entry-id=we_D]').getBoundingClientRect();
+        return r.top >= document.querySelector('.workout-sticky').getBoundingClientRect().bottom - 1;
+      });
+      check('Nächste offene Übung aufgeklappt und nicht vom Kopf verdeckt', nextVisible && !(await card('D').evaluate(el => el.classList.contains('collapsed'))));
+      await tick('C'); // Haken zurücknehmen
+      const afterUndo = await order();
+      await open('E');
+      await card('E').locator('[data-action=sets-plus]').click(); // neuer Satz: wieder offen
+      const afterPlus = await order();
+      check('Wieder offene Übung rückt hinter die fertigen', afterUndo === 'EBCAD' && afterPlus === 'BECAD' && await savedOrder() === 'BECAD', `${afterUndo} ${afterPlus}`);
+      await p8.reload();
+      await p8.waitForSelector('#workout-entries');
+      check('Sortierung bleibt nach Neuladen', await order() === 'BECAD');
+      await ctx5.close();
+    }
+
     // ---------- 1.7.0: Aufwärmen/Dehnen (zählt nicht zum Wochenziel), Zeit-Übungen mit Countdown ----------
     {
       const ctx4 = await browser.newContext({ ...device });
@@ -987,8 +1038,9 @@ async function touchDrag(page, client, fromSel, toY) {
         const data = await exportAll();
         const { data: d } = validateBackup({ format: 'stark-backup', formatVersion: 1, data: data });
         const w = d.workouts[0];
+        const timed = w.entries.find(e => e.timed); // fertige Übungen stehen im Training oben
         return d.plans[0].mobility === true && d.plans[0].items[0].timed === true && d.plans[0].items[0].sets[0].seconds === 2 &&
-          w.mobility === true && w.entries[0].timed === true && w.entries[0].sets[0].seconds === 2 && w.entries[0].sets[0].targetSeconds === 2;
+          w.mobility === true && !!timed && timed.sets[0].seconds === 2 && timed.sets[0].targetSeconds === 2;
       });
       check('Backup behält Mobilität, Zeit-Übungen und Dauer', rt);
       await p7.goto(BASE + '#/plaene/' + planId);
