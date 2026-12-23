@@ -5,6 +5,7 @@ import { get, put, listExercises, listPlans, saveExercise, plansUsingExercise, d
 import { esc, html, icons, toast, undoToast, confirmDialog, plural, formatKg } from '../ui.js';
 import { listFinishedWorkouts } from '../workout.js';
 import { progressFor } from '../records.js';
+import { noteLinksHtml, updateNoteLinks } from './common.js';
 
 const shortDate = (iso) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
 const setText = (s) => `${formatKg(s.weight)} kg × ${s.reps}`;
@@ -105,6 +106,7 @@ export async function renderEdit(page, [id]) {
         <label for="ex-notes">Notizen</label>
         <textarea id="ex-notes" name="notes" class="textarea" maxlength="5000"
           placeholder="Ausführung, Einstellungen am Gerät, Hinweise …">${esc(ex ? ex.notes : '')}</textarea>
+        ${noteLinksHtml(ex?.notes)}
       </div>
       <div class="form-actions">
         <button type="submit" class="btn block">Speichern</button>
@@ -158,6 +160,8 @@ export async function renderEdit(page, [id]) {
           </ul>` : ''}
       </div>`));
   }
+
+  form.querySelector('#ex-notes').addEventListener('input', (e) => updateNoteLinks(e.target));
 
   const nameInput = form.querySelector('#ex-name');
   if (isNew) setTimeout(() => nameInput.focus(), 50);

@@ -466,6 +466,9 @@ a.list-item:active, button.list-item:active { background: var(--surface-2); }
 .plan-item.all-done > .plan-item-head, .plan-item.all-done > .plan-item-body { opacity: .45; }
 .entry-notes { margin: 0 12px 10px; }
 .notes-input { display: block; width: 100%; min-height: 72px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); font: inherit; font-size: 16px; resize: none; overflow: hidden; }
+.note-link { display: flex; align-items: center; gap: 8px; min-height: var(--tap); color: var(--accent); font-weight: 600; text-decoration: none; }
+.note-link svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.note-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .body-range { padding: 4px 0 2px; }
 .sets-count-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .sets-range { font-size: 13px; font-weight: 650; color: var(--accent); }

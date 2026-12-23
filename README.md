@@ -2,7 +2,7 @@
 
 Persönliche Fitness-App als Progressive Web App (PWA) fürs iPhone. Läuft komplett offline, speichert alle Daten nur auf dem Gerät und braucht weder Login noch Server oder Mac.
 
-**Funktionen:** Übungen mit Notizen · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Trainings live ausführen (Play-Button oder freies Training, Sätze abhaken, Stoppuhr, Pausentimer) mit Verlauf · Rekorde und Fortschritt pro Übung · Startseite mit Wochenziel und Serie · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · helles Design in Weiß, Schwarz und Lila.
+**Funktionen:** Übungen mit Notizen (Links antippbar) · Trainingspläne mit Sätzen, Sollgewicht (kg) und Wiederholungen · Reihenfolge per Drag & Drop · Trainings live ausführen (Play-Button oder freies Training, Sätze abhaken, Stoppuhr, Pausentimer) mit Verlauf · Rekorde und Fortschritt pro Übung · Startseite mit Wochenziel und Serie · Vorschläge direkt in der App sammeln und als Prompt für Claude Code kopieren · Export/Import als JSON-Datei · Backup-Erinnerung · helles Design in Weiß, Schwarz und Lila.
 
 ---
 
