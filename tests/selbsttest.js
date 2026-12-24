@@ -231,6 +231,7 @@ async function touchDrag(page, client, fromSel, toY) {
     const inApp = await hrefs();
     check('Notizen: Home-Bildschirm-App öffnet https-Links in Safari', inApp === 'x-safari-https://example.com/a?b=1&c=2| x-safari-https://www.example.com/x_(y)| http://example.com/alt|_blank', inApp);
     await page.evaluate(() => { delete navigator.standalone; delete navigator.maxTouchPoints; });
+    if (process.env.SHOT) await firstItem.screenshot({ path: process.env.SHOT });
     await pNotes.fill('Schulterblätter zusammen, Brust raus');
     check('Notizen ohne Link zeigen keine Linkzeile', (await linkBox.locator('a').count()) === 0);
     await page.waitForTimeout(900);
