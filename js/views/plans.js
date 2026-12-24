@@ -326,7 +326,7 @@ export async function renderEditor(page, [planId]) {
     noteItem(item);
     const action = btn.dataset.action;
 
-    if (action === 'toggle-notes') { toggleNotes(li, btn); return; }
+    if (action === 'toggle-notes') { toggleNotes(li); return; }
     if (action === 'remove-item') {
       const ex = exById.get(item.exerciseId);
       const ok = await confirmDialog({
