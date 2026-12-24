@@ -231,7 +231,6 @@ async function touchDrag(page, client, fromSel, toY) {
     const inApp = await hrefs();
     check('Notizen: Home-Bildschirm-App öffnet https-Links in Safari', inApp === 'x-safari-https://example.com/a?b=1&c=2| x-safari-https://www.example.com/x_(y)| http://example.com/alt|_blank', inApp);
     await page.evaluate(() => { delete navigator.standalone; delete navigator.maxTouchPoints; });
-    if (process.env.SHOT) await firstItem.screenshot({ path: process.env.SHOT });
     await pNotes.fill('Schulterblätter zusammen, Brust raus');
     check('Notizen ohne Link zeigen keine Linkzeile', (await linkBox.locator('a').count()) === 0);
     await page.waitForTimeout(900);
@@ -553,6 +552,8 @@ async function touchDrag(page, client, fromSel, toY) {
     await page.goto(BASE + '#/uebungen');
     await page.waitForSelector('#exercise-list');
     check('Banner über der Tab-Leiste zeigt laufendes Training', await page.isVisible('#workout-banner') && (await page.textContent('#workout-banner')).includes('Push A'));
+    const bannerSets = await page.textContent('[data-banner-sets]');
+    check('Banner zeigt erledigte Sätze des ganzen Trainings', bannerSets === '3/8', bannerSets);
     await browser.startTracing(page, { categories: ['disabled-by-default-devtools.timeline.frame'] });
     await page.waitForTimeout(5000);
     const frames = JSON.parse((await browser.stopTracing()).toString()).traceEvents.filter(e => e.name === 'DrawFrame').length;
@@ -939,6 +940,7 @@ async function touchDrag(page, client, fromSel, toY) {
       await idb(p8, async (all, put) => {
         const t = new Date().toISOString();
         const set = (done) => ({ weight: 20, reps: 10, done, targetWeight: 20, targetReps: 10 });
+        await put('exercises', { id: 'ex_E', name: 'Test E', notes: 'Testnotiz', createdAt: t, updatedAt: t });
         // C ist schon fertig, steht aber noch unten (Training vor dem Update gestartet)
         await put('workouts', { id: 'wo_sort', status: 'active', planId: null, planName: 'Testplan', date: '2026-01-05', startedAt: t, finishedAt: null, updatedAt: t,
           entries: ['A', 'B', 'C', 'D', 'E'].map((n, i) => ({ id: 'we_' + n, planItemId: null, exerciseId: 'ex_' + n, exerciseName: 'Test ' + n, collapsed: i > 0, sets: [set(n === 'C')] })) });
@@ -954,7 +956,11 @@ async function touchDrag(page, client, fromSel, toY) {
       const open = async (n) => { if (await card(n).evaluate(el => el.classList.contains('collapsed'))) await card(n).locator('[data-action=toggle-collapse]').click(); };
       const tick = async (n) => { await open(n); await card(n).locator('[data-action=toggle-done]').first().click(); };
       const start = await order();
+      await card('E').locator('[data-action=toggle-notes]').click();
+      const notesOpen = await card('E').locator('[data-notes]').isVisible();
       await tick('E');
+      check('Notiz klappt zu, sobald die Übung fertig ist', notesOpen && !(await card('E').locator('[data-notes]').isVisible())
+        && await card('E').locator('[data-action=toggle-notes]').getAttribute('aria-expanded') === 'false');
       const afterE = await order();
       await tick('B');
       const afterB = await order();

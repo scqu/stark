@@ -77,12 +77,12 @@ export function notesBoxHtml(exerciseId, notes) {
     </div>`;
 }
 
-/** Blendet die Notiz unter dem Kopf eines Eintrags ein oder aus. */
-export function toggleNotes(li, btn) {
+/** Blendet die Notiz unter dem Kopf eines Eintrags ein oder aus (ohne Angabe: umschalten). */
+export function toggleNotes(li, open) {
   const box = li.querySelector('[data-notes]');
   if (!box) return;
-  box.hidden = !box.hidden;
-  btn.setAttribute('aria-expanded', String(!box.hidden));
+  box.hidden = open === undefined ? !box.hidden : !open;
+  li.querySelector('[data-action="toggle-notes"]').setAttribute('aria-expanded', String(!box.hidden));
   if (!box.hidden) fitTextarea(box.querySelector('[data-notes-input]'));
 }
 

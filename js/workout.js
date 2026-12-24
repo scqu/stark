@@ -187,6 +187,10 @@ export function workoutVolume(w) {
   return Math.round(w.entries.reduce((n, e) => n + e.sets.reduce((m, s) => m + (s.done ? s.weight * s.reps : 0), 0), 0) * 10) / 10;
 }
 
+/** Anzahl aller bzw. der abgehakten Sätze eines Trainings. */
+export const countSets = (w) => w.entries.reduce((n, e) => n + e.sets.length, 0);
+export const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
+
 export function formatDuration(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);

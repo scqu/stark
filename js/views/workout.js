@@ -5,12 +5,8 @@ import { listExercises, get } from '../db.js';
 import { esc, html, icons, toast, undoToast, confirmDialog, choiceDialog, formatKg, formatSeconds, plural, repRangeHint, formatRepRange, formatRepNumbers } from '../ui.js';
 import { createAutosave, setRowHtml, setHeadHtml, setsCountHtml, listButtonsHtml, bindSetEditor, bindReorder, reorderById, openExercisePicker } from './set-editor.js';
 import { notesButtonHtml, notesBoxHtml, toggleNotes, bindNotesEditing } from './common.js';
-import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, workoutSet, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume } from '../workout.js';
+import { getActiveWorkout, saveWorkout, finishWorkout, deleteWorkout, newEntry, workoutSet, elapsed, formatDuration, notifyWorkoutChanged, getRestSeconds, restRemaining, listFinishedWorkouts, workoutVolume, countSets, countDone } from '../workout.js';
 import { refreshRecords } from '../records.js';
-
-
-const countSets = (w) => w.entries.reduce((n, e) => n + e.sets.length, 0);
-const countDone = (w) => w.entries.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
 
 const anyDone = (entry) => entry.sets.some(s => s.done);
 const allDone = (entry) => entry.sets.length > 0 && entry.sets.every(s => s.done);
@@ -412,8 +408,9 @@ export async function renderWorkout(page) {
     li.querySelector('[data-action="toggle-collapse"]').setAttribute('aria-expanded', String(!collapsed));
   };
 
-  // Übung komplett abgehakt: einklappen, zu den fertigen nach oben und die nächste offene Übung aufklappen.
-  function advanceFrom(entry) {
+  // Übung komplett abgehakt: samt Notiz einklappen, zu den fertigen nach oben und die nächste offene Übung aufklappen.
+  function advanceFrom(li, entry) {
+    toggleNotes(li, false);
     setCollapsed(entry, true);
     const idx = workout.entries.indexOf(entry);
     const order = [...workout.entries.slice(idx + 1), ...workout.entries.slice(0, idx)];
@@ -431,7 +428,7 @@ export async function renderWorkout(page) {
     if (!entry) return;
     const action = btn.dataset.action;
 
-    if (action === 'toggle-notes') { toggleNotes(li, btn); return; }
+    if (action === 'toggle-notes') { toggleNotes(li); return; }
     if (action === 'toggle-collapse') {
       if (listEl.classList.contains('reorder')) return; // im Verschiebemodus kein Auf-/Zuklappen
       entry.collapsed = !entry.collapsed;
@@ -493,7 +490,7 @@ export async function renderWorkout(page) {
     updateHint(row, set, entry);
     updateSummary(li, entry);
     updateDoneState(li, entry);
-    if (set.done && allDone(entry)) advanceFrom(entry);
+    if (set.done && allDone(entry)) advanceFrom(li, entry);
     else if (sortDone()) scrollToEntry(entry); // Haken zurückgenommen: wieder zu den offenen
   }
 
